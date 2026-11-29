@@ -1,0 +1,20 @@
+[package]
+name = "eqty-faucet-pow"
+description = "CPU-oriented HashWX proof-of-work for the EQTY faucet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT AND LGPL-3.0-or-later"
+repository.workspace = true
+
+[dependencies]
+eqty-faucet-protocol.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[build-dependencies]
+cc = "1.0"
+
+[dev-dependencies]
+serde_json.workspace = true

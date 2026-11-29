@@ -1,0 +1,8 @@
+[package]
+name = "eqty-faucet-client"
+description = "Headless EQTY faucet client library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
