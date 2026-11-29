@@ -146,6 +146,63 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  debian:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        series: [noble, resolute]
+        include:
+          - series: noble
+            image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+          - series: resolute
+            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - name: Install build dependencies from the Ubuntu archive
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git python3 debhelper build-essential rustc-1.97 cargo-1.97
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: inputs
+      - name: Prepare unsigned CI source package
+        env:
+          SERIES: ${{ matrix.series }}
+        run: python3 scripts/debian-source.py prepare --source inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --output debian-build --series "$SERIES" --maintainer 'EQTY CI <ci@example.invalid>'
+      - name: Build source and binary packages offline
+        run: |
+          cd debian-build/eqty-faucet-*
+          dpkg-buildpackage -S -us -uc
+          dpkg-buildpackage -b -us -uc
+      - name: Install the actual package through APT
+        run: apt-get install -y ./debian-build/eqty-faucet_*_*.deb
+      - name: Exercise the installed binary against the HTTP fixture
+        env:
+          EQTY_FAUCET_TEST_BINARY: /usr/bin/eqty-faucet
+          RUSTC: /usr/bin/rustc-1.97
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          cd debian-build/eqty-faucet-*
+          /usr/bin/cargo-1.97 test --offline --locked -p eqty-faucet --test headless
+          test -f /usr/share/doc/eqty-faucet/SOURCE.txt
+          test -f /usr/share/doc/eqty-faucet/licenses/HashWX-LICENSE
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: debian-${{ matrix.series }}-${{ matrix.runner }}
+          path: |
+            debian-build/*.deb
+            debian-build/*.dsc
+            debian-build/*.debian.tar.xz
+            debian-build/*.changes
+            debian-build/*.buildinfo
+          if-no-files-found: error
+
   channels:
     needs: [source, native]
     runs-on: ubuntu-24.04
@@ -161,6 +218,11 @@ jobs:
           python-version: '3.14'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
+          name: source
+          path: artifacts
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: binary-*
           path: artifacts
           merge-multiple: true
       - name: Reject mixed revisions and generate channel metadata
@@ -173,7 +235,7 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [source, native, channels]
+    needs: [source, native, debian, channels]
     environment: client-release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -185,8 +247,17 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
+          name: source
+          path: artifacts
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: binary-*
           path: artifacts
           merge-multiple: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: channels
+          path: artifacts
       - name: Attest channel metadata
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:

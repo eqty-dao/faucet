@@ -11,6 +11,19 @@ import release
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_binary_notices_include_nested_and_explicit_dependency_licenses(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            package = root / "vendor/dependency-1.0.0"
+            (package / "legal").mkdir(parents=True)
+            (package / "Cargo.toml").write_text('[package]\nname="dependency"\nversion="1.0.0"\nlicense-file="legal/custom.txt"\n')
+            (package / "legal/custom.txt").write_text("custom attribution")
+            (package / "legal/NOTICE").write_text("nested attribution")
+            (package / "LICENSE-MIT").write_text("MIT attribution")
+            release.dependency_notices(root, root / "notices")
+            for relative in ["legal/custom.txt", "legal/NOTICE", "LICENSE-MIT"]:
+                self.assertEqual((root / "notices/dependency-1.0.0" / relative).read_bytes(), (package / relative).read_bytes())
+
     def bundles(self, temporary):
         root = Path(temporary)
         artifacts = root / "artifacts"

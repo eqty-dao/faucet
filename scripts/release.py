@@ -107,6 +107,25 @@ def source_info(path):
         return json.load(bundle.extractfile(members[0]))
 
 
+def dependency_notices(root, output):
+    """Carry upstream notices with every executable, not only the source download."""
+    for package in sorted((root / "vendor").iterdir()):
+        declared = tomllib.loads((package / "Cargo.toml").read_text(encoding="utf-8")).get("package", {}).get("license-file")
+        files = set()
+        if declared:
+            path = (package / declared).resolve()
+            if not path.is_relative_to(package.resolve()) or not path.is_file():
+                raise ValueError("dependency license file is missing or outside its source package")
+            files.add(path)
+        for path in package.rglob("*"):
+            if path.is_file() and path.name.lower().startswith(("license", "licence", "copying", "notice", "authors", "copyright")):
+                files.add(path.resolve())
+        for path in sorted(files):
+            destination = output / package.name / path.relative_to(package.resolve())
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, destination)
+
+
 def binary(root, executable, source_path, target, output):
     info = json.loads((root / "BUILD-INFO.json").read_text())
     if info != source_info(source_path):
@@ -129,6 +148,7 @@ def binary(root, executable, source_path, target, output):
             shutil.copy2(root / source_file, stage / Path(source_file).name)
         licenses = stage / "licenses"
         licenses.mkdir()
+        dependency_notices(root, licenses / "dependencies")
         for name in ["LICENSE", "COPYING"]:
             shutil.copy2(root / "crates/pow/vendor/hashwx" / name, licenses / f"HashWX-{name}")
         source_url = f"{REPOSITORY}/releases/download/v{version}/{source_path.name}"
