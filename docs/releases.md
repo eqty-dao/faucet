@@ -36,6 +36,8 @@ scoop update eqty-faucet
 
 Both definitions download immutable versioned native archives and check their SHA256. They have no installation shell script, installer hook, privilege escalation, daemon or automatic mining. The user's package manager must already be installed. Validate installation, version, bounded mining against the local fixture, license/source accessibility and upgrades on each channel before marking this story complete.
 
+The workflow also installs generated formula/bucket test copies on native macOS and Windows runners. These copies retain the archive checksums and serve the actual tested archive over loopback. Homebrew and a pinned Scoop source checkout perform normal installation; the installed executable then runs the CLI HTTP integration tests. This verifies package-manager behavior before publication, while actual GitHub release URLs and public-channel upgrades remain separate live gates.
+
 Official references: [Homebrew taps](https://docs.brew.sh/Taps), [Homebrew tap maintenance](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap), [Scoop buckets](https://github.com/ScoopInstaller/Scoop/wiki/Buckets/), [GitHub attestation verification](https://cli.github.com/manual/gh_attestation_verify).
 
 ## Ubuntu source packages

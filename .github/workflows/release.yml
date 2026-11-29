@@ -233,9 +233,118 @@ jobs:
           path: channels/
           if-no-files-found: error
 
+  package-managers:
+    needs: [source, native, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+      SCOOP: ${{ github.workspace }}/scoop-root
+      XDG_CONFIG_HOME: ${{ runner.temp }}/eqty-scoop-config
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: inputs
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: binary-${{ matrix.target }}
+          path: native
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: channels
+          path: channels
+      - name: Extract fixture source
+        run: |
+          python - <<'PY'
+          import pathlib, tarfile
+          archive = next(pathlib.Path('inputs').glob('*-source.tar.gz'))
+          with tarfile.open(archive) as bundle:
+              bundle.extractall('work', filter='data')
+          next(pathlib.Path('work').iterdir()).rename('source')
+          PY
+      - if: runner.os == 'macOS'
+        name: Install from the generated Homebrew formula
+        run: |
+          python scripts/package-fixture.py --artifacts native --channels channels --repository "$RUNNER_TEMP/eqty-package-fixture" --ready "$RUNNER_TEMP/package-ready.json" >"$RUNNER_TEMP/package-http.log" 2>&1 &
+          echo "PACKAGE_HTTP_PID=$!" >> "$GITHUB_ENV"
+          for i in {1..30}; do
+            if test -f "$RUNNER_TEMP/package-ready.json"; then break; fi
+            sleep 1
+          done
+          test -f "$RUNNER_TEMP/package-ready.json"
+          brew tap eqty-dao/faucet "$RUNNER_TEMP/eqty-package-fixture"
+          brew install eqty-dao/faucet/eqty-faucet
+          brew test eqty-dao/faucet/eqty-faucet
+          test -f "$(brew --prefix eqty-faucet)/share/doc/eqty-faucet/SOURCE.txt"
+          echo "EQTY_FAUCET_TEST_BINARY=$(brew --prefix eqty-faucet)/bin/eqty-faucet" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ScoopInstaller/Scoop
+          ref: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f
+          path: scoop-root/apps/scoop/current
+      - if: runner.os == 'Windows'
+        name: Install from the generated Scoop bucket
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repository = Join-Path $env:RUNNER_TEMP 'eqty-package-fixture'
+          $ready = Join-Path $env:RUNNER_TEMP 'package-ready.json'
+          $server = Start-Process python -ArgumentList @('scripts/package-fixture.py', '--artifacts', 'native', '--channels', 'channels', '--repository', "`"$repository`"", '--ready', "`"$ready`"") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/package-http.log" -RedirectStandardError "$env:RUNNER_TEMP/package-http-error.log"
+          "PACKAGE_HTTP_PID=$($server.Id)" >> $env:GITHUB_ENV
+          for ($i = 0; $i -lt 30 -and !(Test-Path $ready); $i++) {
+            if ($server.HasExited) { throw 'Package fixture failed to start' }
+            Start-Sleep -Seconds 1
+          }
+          if (!(Test-Path $ready)) { throw 'Package fixture did not become ready' }
+          $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
+          & $scoop bucket add eqty $repository
+          if ($LASTEXITCODE) { throw 'Scoop bucket add failed' }
+          & $scoop install --no-update-scoop eqty/eqty-faucet
+          if ($LASTEXITCODE) { throw 'Scoop installation failed' }
+          $binary = Join-Path $env:SCOOP 'apps/eqty-faucet/current/eqty-faucet.exe'
+          & $binary --version
+          if ($LASTEXITCODE) { throw 'Installed Scoop binary failed' }
+          if (!(Test-Path "$env:SCOOP/apps/eqty-faucet/current/SOURCE.txt")) { throw 'Missing corresponding-source notice' }
+          "EQTY_FAUCET_TEST_BINARY=$binary" >> $env:GITHUB_ENV
+      - name: Exercise the package-manager installed binary
+        working-directory: source
+        run: cargo test --offline --locked -p eqty-faucet --test headless
+      - if: always() && runner.os == 'macOS'
+        run: |
+          brew uninstall eqty-dao/faucet/eqty-faucet || true
+          brew untap eqty-dao/faucet || true
+          if test -n "${PACKAGE_HTTP_PID:-}"; then kill "$PACKAGE_HTTP_PID" || true; fi
+      - if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:PACKAGE_HTTP_PID) { Stop-Process -Id $env:PACKAGE_HTTP_PID -ErrorAction SilentlyContinue }
+
   publish:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [source, native, debian, channels]
+    needs: [source, native, debian, channels, package-managers]
     environment: client-release
     runs-on: ubuntu-24.04
     timeout-minutes: 15
