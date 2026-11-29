@@ -25,3 +25,8 @@ override_dh_auto_install:
 
 override_dh_auto_clean:
 	rm -rf target .cargo-home debian/eqty-faucet-notices
+
+override_dh_clean:
+	# Cargo authenticates these original upstream files through vendor checksums.
+	# Debhelper's default *.orig cleanup must not delete Cargo.toml.orig.
+	dh_clean -Xvendor/
