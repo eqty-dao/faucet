@@ -1162,7 +1162,7 @@
           },
           "resume_token": {
             "type": "string",
-            "writeOnly": true,
+            "readOnly": true,
             "description": "Returned once; persist securely. Never log."
           },
           "asset": {

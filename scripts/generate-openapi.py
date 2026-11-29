@@ -20,7 +20,7 @@ S['Hash32']={'type':'string','pattern':'^0x[0-9a-fA-F]{64}$'}
 S['Uuid']={'type':'string','format':'uuid'}
 obj('Asset',{'id':text,'network':text,'chain_id':integer,'token':ref('Address'),'symbol':text,'decimals':{'type':'integer','minimum':0,'maximum':38},'policy_version':integer,'reward':ref('Amount'),'difficulty':ref('Word'),'min_payout':ref('Amount'),'max_payout':ref('Amount'),'auto_payout':nullable(ref('Amount')),'available':boolean,'explorer_transaction_url':text})
 obj('SessionRequest',{'asset_id':text,'recipient':ref('Address')})
-obj('SessionCreated',{'session_id':ref('Uuid'),'resume_token':{'type':'string','writeOnly':True,'description':'Returned once; persist securely. Never log.'},'asset':ref('Asset'),'recipient':ref('Address')})
+obj('SessionCreated',{'session_id':ref('Uuid'),'resume_token':{'type':'string','readOnly':True,'description':'Returned once; persist securely. Never log.'},'asset':ref('Asset'),'recipient':ref('Address')})
 obj('Challenge',{'protocol_version':{'type':'integer','const':1},'algorithm':{'type':'string','const':'hashwx-v1'},'policy_version':integer,'session_id':ref('Uuid'),'challenge_id':ref('Uuid'),'seed':ref('Hash32'),'chain_id':integer,'token':ref('Address'),'recipient':ref('Address'),'reward':ref('Amount'),'difficulty':ref('Word'),'nonces_per_seed':{'type':'integer','const':463},'max_proofs':{'type':'integer','minimum':1,'maximum':4096},'issued_at':integer,'expires_at':integer})
 obj('ChallengeEnvelope',{'challenge':ref('Challenge'),'authentication':ref('Hash32')})
 obj('Proof',{'challenge_id':ref('Uuid'),'nonce':ref('Word'),'hash':ref('Word')})

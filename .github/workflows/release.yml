@@ -185,7 +185,9 @@ jobs:
           dpkg-buildpackage -S -us -uc
           dpkg-buildpackage -b -us -uc
       - name: Install the actual package through APT
-        run: apt-get install -y ./debian-build/eqty-faucet_*_*.deb
+        # Minimal Ubuntu container images strip documentation by default. Retain
+        # this package's notices so installation checks model a normal desktop.
+        run: apt-get -o 'Dpkg::Options::=--path-include=/usr/share/doc/eqty-faucet/*' install -y ./debian-build/eqty-faucet_*_*.deb
       - name: Exercise the installed binary against the HTTP fixture
         env:
           EQTY_FAUCET_TEST_BINARY: /usr/bin/eqty-faucet
@@ -294,9 +296,10 @@ jobs:
           echo "PACKAGE_HTTP_PID=$!" >> "$GITHUB_ENV"
           for i in {1..30}; do
             if test -f "$RUNNER_TEMP/package-ready.json"; then break; fi
+            if ! kill -0 "$!" 2>/dev/null; then cat "$RUNNER_TEMP/package-http.log"; exit 1; fi
             sleep 1
           done
-          test -f "$RUNNER_TEMP/package-ready.json"
+          if ! test -f "$RUNNER_TEMP/package-ready.json"; then cat "$RUNNER_TEMP/package-http.log"; exit 1; fi
           brew tap eqty-dao/faucet "$RUNNER_TEMP/eqty-package-fixture"
           brew install eqty-dao/faucet/eqty-faucet
           brew test eqty-dao/faucet/eqty-faucet
@@ -314,12 +317,16 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'eqty-scoop-config'
+          New-Item -ItemType Directory -Force -Path "$env:SCOOP/shims", "$env:SCOOP/cache", "$env:SCOOP/buckets", "$env:SCOOP/persist" | Out-Null
           $repository = Join-Path $env:RUNNER_TEMP 'eqty-package-fixture'
           $ready = Join-Path $env:RUNNER_TEMP 'package-ready.json'
           $server = Start-Process python -ArgumentList @('scripts/package-fixture.py', '--artifacts', 'native', '--channels', 'channels', '--repository', "`"$repository`"", '--ready', "`"$ready`"") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/package-http.log" -RedirectStandardError "$env:RUNNER_TEMP/package-http-error.log"
           "PACKAGE_HTTP_PID=$($server.Id)" >> $env:GITHUB_ENV
           for ($i = 0; $i -lt 30 -and !(Test-Path $ready); $i++) {
-            if ($server.HasExited) { throw 'Package fixture failed to start' }
+            if ($server.HasExited) {
+              Get-Content "$env:RUNNER_TEMP/package-http-error.log"
+              throw 'Package fixture failed to start'
+            }
             Start-Sleep -Seconds 1
           }
           if (!(Test-Path $ready)) { throw 'Package fixture did not become ready' }
@@ -335,7 +342,9 @@ jobs:
           "EQTY_FAUCET_TEST_BINARY=$binary" >> $env:GITHUB_ENV
       - name: Exercise the package-manager installed binary
         working-directory: source
-        run: cargo test --offline --locked -p eqty-faucet --test headless
+        run: |
+          python -c 'import os,pathlib; assert pathlib.Path(os.environ["EQTY_FAUCET_TEST_BINARY"]).is_file()'
+          cargo test --offline --locked -p eqty-faucet --test headless
       - if: always() && runner.os == 'macOS'
         run: |
           brew uninstall eqty-dao/faucet/eqty-faucet || true

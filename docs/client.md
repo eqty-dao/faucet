@@ -4,7 +4,7 @@ The Rust library and CLI implement the same flow. The public faucet and package-
 
 ## Local development
 
-Install Rust 1.97.1 and a C11 compiler. Build the client from this repository:
+Install Rust 1.97.1 and a C11 compiler. HTTPS uses the system trust store; Linux source/archive users also need the distribution's `ca-certificates` package. The Ubuntu package declares this runtime dependency. Build the client from this repository:
 
 ```sh
 cargo build --release --locked -p eqty-faucet
