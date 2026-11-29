@@ -10,7 +10,9 @@ async fn cli(endpoint: &str, state: &Path, arguments: &[&str]) -> Output {
     let state = state.join("private-state");
     let arguments: Vec<_> = arguments.iter().map(|v| v.to_string()).collect();
     tokio::task::spawn_blocking(move || {
-        Command::new(env!("CARGO_BIN_EXE_eqty-faucet"))
+        let binary = std::env::var_os("EQTY_FAUCET_TEST_BINARY")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_eqty-faucet").into());
+        Command::new(binary)
             .args(["--json", "--endpoint", &endpoint, "--state-dir"])
             .arg(state)
             .args(arguments)

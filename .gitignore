@@ -7,3 +7,5 @@ session.dat
 session.lock
 /local-session/
 /library-session/
+/dist/
+__pycache__/

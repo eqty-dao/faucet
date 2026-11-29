@@ -1,0 +1,230 @@
+name: Client packages
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+      - id: identity
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, subprocess, tomllib
+          version = tomllib.loads(pathlib.Path('Cargo.toml').read_text())['workspace']['package']['version']
+          if os.environ['IS_TAG'] == 'true':
+              assert os.environ['RELEASE_TAG'] == 'v' + version, 'tag and source versions differ'
+              subprocess.run(['git', 'merge-base', '--is-ancestor', 'HEAD', 'origin/main'], check=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('version=' + version + '\n')
+          PY
+      - run: python -m unittest discover -s scripts -v
+      - run: python scripts/release.py source --output dist
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/*-source.tar.gz
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: source
+          path: dist/*-source.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  native:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            exe: ''
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            exe: ''
+          - os: macos-15
+            target: aarch64-apple-darwin
+            exe: ''
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            exe: ''
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            exe: '.exe'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+          components: rustfmt, clippy
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: inputs
+      - name: Extract exact corresponding source
+        run: |
+          python - <<'PY'
+          import pathlib, tarfile
+          archive = next(pathlib.Path('inputs').glob('*-source.tar.gz'))
+          with tarfile.open(archive) as bundle:
+              bundle.extractall('work', filter='data')
+          next(pathlib.Path('work').iterdir()).rename('source')
+          PY
+      - run: cargo fmt --all -- --check
+        working-directory: source
+      - run: cargo clippy --workspace --all-targets --offline --locked -- -D warnings
+        working-directory: source
+      - run: cargo test --workspace --offline --locked
+        working-directory: source
+      - run: cargo build --release --offline --locked -p eqty-faucet
+        working-directory: source
+      - name: Package tested native executable
+        working-directory: source
+        run: python scripts/release.py binary --executable target/release/eqty-faucet${{ matrix.exe }} --source ../inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --target ${{ matrix.target }} --output ../packages
+      - name: Extract and select packaged executable
+        env:
+          EXECUTABLE_SUFFIX: ${{ matrix.exe }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, tarfile, zipfile
+          archive = next(pathlib.Path('packages').iterdir())
+          if archive.suffix == '.zip':
+              with zipfile.ZipFile(archive) as bundle:
+                  bundle.extractall('installed')
+          else:
+              with tarfile.open(archive) as bundle:
+                  bundle.extractall('installed', filter='data')
+          binary = pathlib.Path('installed', 'eqty-faucet' + os.environ['EXECUTABLE_SUFFIX']).resolve()
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('EQTY_FAUCET_TEST_BINARY=' + str(binary) + '\n')
+          PY
+      - name: Exercise actual packaged CLI against local HTTP fixture
+        working-directory: source
+        run: cargo test --offline --locked -p eqty-faucet --test headless
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: packages/*
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: binary-${{ matrix.target }}
+          path: packages/*
+          if-no-files-found: error
+          compression-level: 0
+
+  channels:
+    needs: [source, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Reject mixed revisions and generate channel metadata
+        run: python scripts/release.py manifests --artifacts artifacts --output channels
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: channels
+          path: channels/
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [source, native, channels]
+    environment: client-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Attest channel metadata
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            artifacts/release.json
+            artifacts/SHA256SUMS
+            artifacts/Formula/*
+            artifacts/bucket/*
+      - name: Publish only the tested artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess
+          artifacts = pathlib.Path('artifacts')
+          metadata = json.loads((artifacts / 'release.json').read_text())
+          tag = os.environ['RELEASE_TAG']
+          assert tag == 'v' + metadata['version']
+          assert metadata['revision'] == os.environ['GITHUB_SHA']
+          for line in (artifacts / 'SHA256SUMS').read_text().splitlines():
+              expected, name = line.split('  ')
+              import hashlib
+              assert hashlib.sha256((artifacts / name).read_bytes()).hexdigest() == expected
+              subprocess.run(['gh', 'attestation', 'verify', str(artifacts / name),
+                  '--repo', os.environ['GH_REPO'],
+                  '--signer-workflow', os.environ['GH_REPO'] + '/.github/workflows/release.yml',
+                  '--source-digest', metadata['revision'],
+                  '--source-ref', 'refs/tags/' + tag,
+                  '--deny-self-hosted-runners'], check=True)
+          assets = [str(path) for path in sorted(artifacts.rglob('*')) if path.is_file()]
+          notes = 'Headless test-EQTY client. Test EQTY is not native gas. Verify SHA256SUMS and GitHub attestations before use. Complete corresponding source and dependency licenses are included. Package-manager definitions are release assets; merge them into Formula/ and bucket/ before advertising those channels.'
+          args = ['gh', 'release', 'create', tag, '--verify-tag', '--draft', '--title', 'EQTY Faucet ' + tag, '--notes', notes]
+          if '-' in metadata['version']:
+              args.append('--prerelease')
+          subprocess.run(args + assets, check=True)
+          release = json.loads(subprocess.check_output(['gh', 'release', 'view', tag, '--json', 'assets']))
+          assert {a['name'] for a in release['assets']} == {pathlib.Path(p).name for p in assets}
+          subprocess.run(['gh', 'release', 'edit', tag, '--draft=false'], check=True)
+          PY
