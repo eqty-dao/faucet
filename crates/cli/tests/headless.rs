@@ -1,0 +1,80 @@
+use eqty_faucet_client::test_support::{Faults, TestService};
+use serde_json::Value;
+use std::{
+    path::Path,
+    process::{Command, Output},
+};
+
+async fn cli(endpoint: &str, state: &Path, arguments: &[&str]) -> Output {
+    let endpoint = endpoint.to_owned();
+    let state = state.join("private-state");
+    let arguments: Vec<_> = arguments.iter().map(|v| v.to_string()).collect();
+    tokio::task::spawn_blocking(move || {
+        Command::new(env!("CARGO_BIN_EXE_eqty-faucet"))
+            .args(["--json", "--endpoint", &endpoint, "--state-dir"])
+            .arg(state)
+            .args(arguments)
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap()
+}
+
+fn events(output: &Output) -> Vec<Value> {
+    assert!(
+        output.status.success(),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(output.stderr.is_empty());
+    let stdout = std::str::from_utf8(&output.stdout).unwrap();
+    assert!(!stdout.contains("resume_token"));
+    assert!(!stdout.contains("Bearer"));
+    stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binary_mines_resumes_reads_status_and_requests_payout() {
+    let service = TestService::start(false, Faults::default()).await;
+    let state = tempfile::tempdir().unwrap();
+    let args = [
+        "mine",
+        "--address",
+        "0x0505050505050505050505050505050505050505",
+        "--threads",
+        "2",
+        "--until",
+        "0.000003",
+        "--duration",
+        "10s",
+    ];
+    let mined = events(&cli(&service.endpoint, state.path(), &args).await);
+    let stopped = mined.last().unwrap();
+    assert_eq!(stopped["event"], "stopped");
+    assert_eq!(stopped["summary"]["reason"], "target");
+    assert_eq!(stopped["summary"]["earned_this_run"], "3");
+    let status = events(&cli(&service.endpoint, state.path(), &["status"]).await);
+    assert_eq!(status[0]["status"]["balance"]["available"], "3");
+    let paid = events(&cli(&service.endpoint, state.path(), &["payout"]).await);
+    assert_eq!(paid[0]["payout"]["state"], "confirmed");
+    assert_eq!(paid[0]["payout"]["amount"], "3");
+    events(&cli(&service.endpoint, state.path(), &args).await);
+    assert_eq!(service.counts().0, 6);
+    assert_eq!(service.counts().1, 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn binary_reports_machine_readable_configuration_failure() {
+    let state = tempfile::tempdir().unwrap();
+    let output = cli("http://example.com/api/v1", state.path(), &["status"]).await;
+    assert_eq!(output.status.code(), Some(2));
+    let error: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(error["event"], "error");
+    assert_eq!(error["exit_code"], 2);
+    assert!(output.stderr.is_empty());
+}

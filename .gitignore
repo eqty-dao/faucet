@@ -3,3 +3,7 @@
 *.key
 .DS_Store
 *.log
+session.dat
+session.lock
+/local-session/
+/library-session/

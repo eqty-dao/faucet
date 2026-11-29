@@ -29,4 +29,4 @@ cargo run --release --locked -p eqty-faucet-pow --example benchmark
 
 See the [protocol contract](docs/protocol.md), [OpenAPI document](docs/openapi.json), [CPU PoW research](docs/research/hashwx.md) and [third-party notices](docs/third-party.md).
 
-Implementation order is EQFAUCET-1, EQFAUCET-4, EQFAUCET-7, EQFAUCET-2, EQFAUCET-3, EQFAUCET-5, EQFAUCET-6. The client is built against a local test service before the production backend. Current client/service entry points explicitly report that they are not implemented.
+Implementation order is EQFAUCET-1, EQFAUCET-4, EQFAUCET-7, EQFAUCET-2, EQFAUCET-3, EQFAUCET-5, EQFAUCET-6. The client is built against a local test service before the production backend. See the [client guide](docs/client.md) for bounded CLI/library use and a runnable local fixture. The production service is not implemented yet.
