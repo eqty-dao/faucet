@@ -6,6 +6,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 jobs:
   source:
     runs-on: ubuntu-24.04
@@ -41,6 +44,7 @@ jobs:
               output.write('version=' + version + '\n')
           PY
       - run: python -m unittest discover -s scripts -v
+      - run: cargo package --locked -p eqty-faucet-protocol
       - run: python scripts/release.py source --output dist
       - if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
@@ -251,7 +255,6 @@ jobs:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_ANALYTICS: '1'
       SCOOP: ${{ github.workspace }}/scoop-root
-      XDG_CONFIG_HOME: ${{ runner.temp }}/eqty-scoop-config
     defaults:
       run:
         shell: bash
@@ -310,6 +313,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'eqty-scoop-config'
           $repository = Join-Path $env:RUNNER_TEMP 'eqty-package-fixture'
           $ready = Join-Path $env:RUNNER_TEMP 'package-ready.json'
           $server = Start-Process python -ArgumentList @('scripts/package-fixture.py', '--artifacts', 'native', '--channels', 'channels', '--repository', "`"$repository`"", '--ready', "`"$ready`"") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/package-http.log" -RedirectStandardError "$env:RUNNER_TEMP/package-http-error.log"
