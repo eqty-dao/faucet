@@ -75,7 +75,7 @@ See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/
 
 ## Published client preview
 
-Version `0.1.0` was published from source revision `6274131dfda72c3a15b5d0cf5d013d4a241e9a72`. [Release run 46368858188](https://github.com/eqty-dao/faucet/actions/runs/46368858188) passed all native, Ubuntu and package-manager rehearsal jobs and published the immutable archives and provenance. The protocol, PoW, client and CLI crates are available on crates.io at `0.1.0`.
+Version `0.1.1` was published from source revision `bcc861bb04e0f0a90ff507e939befbec77c39fd1`. [Release run 46386040077](https://github.com/eqty-dao/faucet/actions/runs/46386040077) passed all native, Ubuntu and package-manager rehearsal jobs and published the immutable archives and provenance. The protocol, PoW, client and CLI crates are available on crates.io at `0.1.1`. This patch includes deterministic interrupted-proof recovery coverage and explicit cross-version upgrade verification. The immutable `0.1.0` release remains the upgrade baseline.
 
 The committed Homebrew formula and Scoop manifest are exact copies of the release assets. The `Public client channels` workflow verifies that identity and the corresponding-source provenance, installs from the public repository/release URLs, runs the package manager's update command, and tests the installed executable against the local HTTP fixture. An update check at the initial version does not establish an upgrade between distinct released versions.
 
