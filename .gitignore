@@ -8,4 +8,7 @@ session.lock
 /local-session/
 /library-session/
 /dist/
+/.secrets/
 __pycache__/
+/crates/service/tests/evm/out/
+/crates/service/tests/evm/cache/

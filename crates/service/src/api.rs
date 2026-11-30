@@ -188,16 +188,29 @@ async fn dispatch(
             "challenges" => return Ok(json(service.challenge(id, credential).await?)),
             "proofs" => return Ok(json(service.submit(id, credential, parse(&bytes)?).await?)),
             "payouts" => {
-                service.authenticate_session(id, credential).await?;
-                let _: PayoutRequest = parse(&bytes)?;
-                return Err(Error::new(ErrorCode::TreasuryUnavailable));
+                let key = headers
+                    .get("Idempotency-Key")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.parse::<Uuid>().ok())
+                    .ok_or_else(|| Error::new(ErrorCode::InvalidRequest))?;
+                return Ok((
+                    StatusCode::ACCEPTED,
+                    axum::Json(
+                        service
+                            .create_payout(id, credential, key, parse(&bytes)?)
+                            .await?,
+                    ),
+                )
+                    .into_response());
             }
             _ => {}
         }
     }
     if parts.len() == 4 && parts[2] == "payouts" && method == Method::GET {
-        service.authenticate_session(id, credential).await?;
-        return Err(Error::new(ErrorCode::TreasuryUnavailable));
+        let payout = parts[3]
+            .parse::<Uuid>()
+            .map_err(|_| Error::new(ErrorCode::InvalidRequest))?;
+        return Ok(json(service.payout(id, credential, payout).await?));
     }
     Err(Error::new(ErrorCode::InvalidRequest))
 }

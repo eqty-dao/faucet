@@ -2,7 +2,11 @@
 pub mod api;
 pub mod config;
 pub mod listener;
+mod payout_store;
+pub mod payouts;
+pub mod rpc;
 mod store;
+pub mod worker;
 
 pub use config::{AssetPolicy, InventorySnapshot, Policy};
 pub use store::Service;
@@ -27,6 +31,12 @@ impl Error {
     pub fn new(code: ErrorCode) -> Self {
         let (status, message) = match code {
             ErrorCode::InvalidRequest => (StatusCode::BAD_REQUEST, "invalid request"),
+            ErrorCode::InsufficientCredit
+            | ErrorCode::PayoutPending
+            | ErrorCode::IdempotencyConflict => (
+                StatusCode::CONFLICT,
+                "payout conflicts with available credit or existing request",
+            ),
             ErrorCode::InvalidProof => (StatusCode::BAD_REQUEST, "invalid proof"),
             ErrorCode::StaleChallenge => (StatusCode::CONFLICT, "challenge expired or exhausted"),
             ErrorCode::UnauthorizedSession => {

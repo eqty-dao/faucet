@@ -582,11 +582,25 @@ struct Server {
 }
 impl Server {
     async fn start(db: &Database, policy: &Policy, address: SocketAddr) -> Self {
+        Self::start_binary(
+            db,
+            policy,
+            address,
+            std::path::Path::new(env!("CARGO_BIN_EXE_eqty-faucet-service")),
+        )
+        .await
+    }
+    async fn start_binary(
+        db: &Database,
+        policy: &Policy,
+        address: SocketAddr,
+        binary: &std::path::Path,
+    ) -> Self {
         use tokio::io::AsyncBufReadExt;
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("policy.json");
         std::fs::write(&path, serde_json::to_vec(policy).unwrap()).unwrap();
-        let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_eqty-faucet-service"))
+        let mut child = tokio::process::Command::new(binary)
             .env("FAUCET_POLICY_FILE", path)
             .env("FAUCET_CHALLENGE_KEY", hex::encode(KEY))
             .env("FAUCET_DATABASE_URL", &db.url)
@@ -632,9 +646,31 @@ async fn actual_client_mines_against_persistent_http_service_and_resumes_after_r
     let mut p = policy();
     p.asset.reward = Amount(1);
     p.proofs_per_challenge = 4;
-    let service = db.service(p.clone()).await;
-    fund(&service, 10000).await;
-    let server = Server::start(&db, &p, "127.0.0.1:0".parse().unwrap()).await;
+    let (service, server) = if let Some(previous) = std::env::var_os("FAUCET_TEST_PREVIOUS_SERVICE")
+    {
+        let server = Server::start_binary(
+            &db,
+            &p,
+            "127.0.0.1:0".parse().unwrap(),
+            std::path::Path::new(&previous),
+        )
+        .await;
+        let sql = db.connect().await;
+        sql.execute("UPDATE faucet_assets SET inventory=10000,inventory_healthy=true,paused=false,inventory_at=floor(extract(epoch FROM clock_timestamp()))::bigint",&[]).await.unwrap();
+        assert_eq!(
+            sql.query_one("SELECT COUNT(*) FROM faucet_schema", &[])
+                .await
+                .unwrap()
+                .get::<_, i64>(0),
+            1
+        );
+        (None, server)
+    } else {
+        let service = db.service(p.clone()).await;
+        fund(&service, 10000).await;
+        let server = Server::start(&db, &p, "127.0.0.1:0".parse().unwrap()).await;
+        (Some(service), server)
+    };
     let endpoint = server.endpoint();
     let directory = tempfile::tempdir().unwrap();
     let state = directory.path().join("private");
@@ -940,5 +976,79 @@ async fn full_quote_reserves_every_overlapping_window_and_credits_the_acceptance
     }
     drop(sql);
     drop(service);
+    db.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL"]
+async fn version_one_database_upgrade_preserves_credit_and_concurrent_sessions_do_not_starve_pool()
+{
+    use sha2::{Digest, Sha256};
+    let db = Database::new().await;
+    let sql = db.connect().await;
+    let migration = include_str!("../migrations/0001.sql");
+    sql.batch_execute(
+        "CREATE TABLE faucet_schema(version integer PRIMARY KEY,checksum bytea NOT NULL)",
+    )
+    .await
+    .unwrap();
+    sql.batch_execute(migration).await.unwrap();
+    sql.execute(
+        "INSERT INTO faucet_schema(version,checksum) VALUES(1,$1)",
+        &[&Sha256::digest(migration.as_bytes()).to_vec()],
+    )
+    .await
+    .unwrap();
+    let policy = policy();
+    sql.execute("INSERT INTO faucet_assets(id,policy,key_digest,liability,inventory,inventory_at,inventory_healthy,paused) VALUES($1,$2,$3,7,10000,floor(extract(epoch FROM clock_timestamp()))::bigint,true,false)",&[&policy.asset.id,&serde_json::to_value(&policy).unwrap(),&Sha256::digest(KEY).to_vec()]).await.unwrap();
+    let id = Uuid::new_v4();
+    let credential = "abababababababababababababababababababababababababababababababab";
+    // Match the exact v1 credential digest contract before applying v2.
+    let mut digest = Sha256::new();
+    digest.update(b"eqty-faucet/session/v1\0");
+    digest.update(credential.as_bytes());
+    sql.execute("INSERT INTO faucet_sessions(id,asset_id,recipient,token_digest,earned,created_at) VALUES($1,$2,$3,$4,7,1)",&[&id,&policy.asset.id,&&[9u8;20][..],&digest.finalize().to_vec()]).await.unwrap();
+    let service = db.service(policy).await;
+    assert_eq!(
+        sql.query_one("SELECT COUNT(*) FROM faucet_schema", &[])
+            .await
+            .unwrap()
+            .get::<_, i64>(0),
+        2
+    );
+    assert_eq!(
+        service
+            .session(id, credential)
+            .await
+            .unwrap()
+            .balance
+            .available,
+        Amount(7)
+    );
+    // Verify the stored amount and authenticated client view survive the schema upgrade.
+    assert_eq!(
+        sql.query_one(
+            "SELECT earned::text FROM faucet_sessions WHERE id=$1",
+            &[&id]
+        )
+        .await
+        .unwrap()
+        .get::<_, String>(0),
+        "7"
+    );
+    let mut tasks = tokio::task::JoinSet::new();
+    for _ in 0..32 {
+        let service = service.clone();
+        tasks.spawn(async move { session(&service).await });
+    }
+    tokio::time::timeout(Duration::from_secs(8), async {
+        while let Some(result) = tasks.join_next().await {
+            result.unwrap();
+        }
+    })
+    .await
+    .unwrap();
+    drop(service);
+    drop(sql);
     db.destroy().await;
 }

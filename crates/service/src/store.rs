@@ -15,18 +15,21 @@ use tokio_postgres::{NoTls, Row};
 use uuid::Uuid;
 
 type HmacSha256 = Hmac<Sha256>;
-const MIGRATION: &str = include_str!("../migrations/0001.sql");
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001.sql"),
+    include_str!("../migrations/0002.sql"),
+];
 
 #[derive(Clone)]
 pub struct Service {
-    pool: Pool,
+    pub(crate) pool: Pool,
     policy: Arc<Policy>,
     key: Arc<[u8; 32]>,
     verifiers: Arc<Semaphore>,
     verifications: Arc<AtomicU64>,
 }
 
-fn amount(row: &Row, column: &str) -> Result<Amount> {
+pub(crate) fn amount(row: &Row, column: &str) -> Result<Amount> {
     row.get::<_, String>(column)
         .parse()
         .map_err(|_| Error::new(ErrorCode::Internal))
@@ -134,25 +137,32 @@ impl Service {
             return Err(Error::configuration());
         }
         tx.batch_execute("CREATE TABLE IF NOT EXISTS faucet_schema (version integer PRIMARY KEY, checksum bytea NOT NULL)").await?;
-        let checksum = Sha256::digest(MIGRATION.as_bytes()).to_vec();
         let versions = tx
             .query(
                 "SELECT version, checksum FROM faucet_schema ORDER BY version",
                 &[],
             )
             .await?;
-        if versions.is_empty() {
-            tx.batch_execute(MIGRATION).await?;
+        if versions.len() > MIGRATIONS.len() {
+            return Err(Error::configuration());
+        }
+        for (index, row) in versions.iter().enumerate() {
+            let checksum = Sha256::digest(MIGRATIONS[index].as_bytes()).to_vec();
+            if row.get::<_, i32>("version") != index as i32 + 1
+                || row.get::<_, Vec<u8>>("checksum") != checksum
+            {
+                return Err(Error::configuration());
+            }
+        }
+        for (index, migration) in MIGRATIONS.iter().enumerate().skip(versions.len()) {
+            tx.batch_execute(migration).await?;
+            let version = index as i32 + 1;
+            let checksum = Sha256::digest(migration.as_bytes()).to_vec();
             tx.execute(
-                "INSERT INTO faucet_schema(version,checksum) VALUES (1,$1)",
-                &[&checksum],
+                "INSERT INTO faucet_schema(version,checksum) VALUES($1,$2)",
+                &[&version, &checksum],
             )
             .await?;
-        } else if versions.len() != 1
-            || versions[0].get::<_, i32>("version") != 1
-            || versions[0].get::<_, Vec<u8>>("checksum") != checksum
-        {
-            return Err(Error::configuration());
         }
         let key_digest = Sha256::digest(self.key.as_ref()).to_vec();
         let policy = serde_json::to_value(self.policy.as_ref())?;
@@ -207,7 +217,7 @@ impl Service {
         self.verifications.load(Ordering::Relaxed)
     }
 
-    async fn clock(tx: &Transaction<'_>) -> Result<i64> {
+    pub(crate) async fn clock(tx: &Transaction<'_>) -> Result<i64> {
         Ok(tx
             .query_one(
                 "SELECT floor(extract(epoch FROM clock_timestamp()))::bigint AS now",
@@ -217,8 +227,8 @@ impl Service {
             .get("now"))
     }
 
-    async fn lock(&self, tx: &Transaction<'_>) -> Result<Row> {
-        let row = tx.query_one("SELECT policy, liability::text, challenge_reserved::text, inventory::text, inventory_at, inventory_healthy, paused FROM faucet_assets WHERE id=$1 FOR UPDATE", &[&self.policy.asset.id]).await?;
+    pub(crate) async fn lock(&self, tx: &Transaction<'_>) -> Result<Row> {
+        let row = tx.query_one("SELECT policy, liability::text, challenge_reserved::text, inventory::text, inventory_at, inventory_healthy, paused, payout_policy, payout_fault, payouts_paused, inventory_block, inventory_block_hash, native_balance::text, native_reserved::text FROM faucet_assets WHERE id=$1 FOR UPDATE", &[&self.policy.asset.id]).await?;
         // An old process must stop quoting after another process changes policy.
         if row.get::<_, serde_json::Value>("policy") != serde_json::to_value(self.policy.as_ref())?
         {
@@ -227,8 +237,9 @@ impl Service {
         Ok(row)
     }
 
-    fn funded(&self, row: &Row, now: i64) -> Result<()> {
-        if !row.get::<_, bool>("inventory_healthy")
+    pub(crate) fn funded(&self, row: &Row, now: i64) -> Result<()> {
+        if row.get::<_, Option<String>>("payout_fault").is_some()
+            || !row.get::<_, bool>("inventory_healthy")
             || now < row.get::<_, i64>("inventory_at")
             || now - row.get::<_, i64>("inventory_at")
                 > i64::from(self.policy.inventory_max_age_seconds)
@@ -238,6 +249,16 @@ impl Service {
                 .is_none_or(|required| required > amount(row, "inventory").map_or(0, |v| v.0))
         {
             return Err(Error::new(ErrorCode::TreasuryUnavailable));
+        }
+        if let Some(value) = row.get::<_, Option<serde_json::Value>>("payout_policy") {
+            let policy: crate::payouts::PayoutPolicy = serde_json::from_value(value)?;
+            let required = amount(row, "native_reserved")?
+                .0
+                .checked_add(policy.native_reserve_per_job.0)
+                .and_then(|v| v.checked_add(policy.min_native_balance.0));
+            if required.is_none_or(|v| v > amount(row, "native_balance").map_or(0, |v| v.0)) {
+                return Err(Error::new(ErrorCode::TreasuryUnavailable));
+            }
         }
         Ok(())
     }
@@ -251,7 +272,13 @@ impl Service {
         }
         let mut connection = self.pool.get().await?;
         let tx = connection.transaction().await?;
-        self.lock(&tx).await?;
+        let state = self.lock(&tx).await?;
+        if state
+            .get::<_, Option<serde_json::Value>>("payout_policy")
+            .is_some()
+        {
+            return Err(Error::configuration());
+        }
         let now = Self::clock(&tx).await?;
         tx.execute("UPDATE faucet_assets SET inventory=$2::text::numeric,inventory_at=$3,inventory_healthy=$4 WHERE id=$1",
             &[&self.policy.asset.id,&snapshot.balance.to_string(),&now,&(snapshot.gas_sufficient && snapshot.rpc_healthy)]).await?;
@@ -262,7 +289,10 @@ impl Service {
     pub async fn set_issuance_paused(&self, paused: bool) -> Result<()> {
         let mut connection = self.pool.get().await?;
         let tx = connection.transaction().await?;
-        self.lock(&tx).await?;
+        let row = self.lock(&tx).await?;
+        if !paused && row.get::<_, Option<String>>("payout_fault").is_some() {
+            return Err(Error::configuration());
+        }
         tx.execute(
             "UPDATE faucet_assets SET paused=$2 WHERE id=$1",
             &[&self.policy.asset.id, &paused],
@@ -312,6 +342,7 @@ impl Service {
         let row = self.lock(&tx).await?;
         let cost = self.policy.asset.reward.0 * u128::from(self.policy.proofs_per_challenge);
         let mut available = self.funded(&row, now).is_ok()
+            && self.payout_capacity(&tx, &row, now).await.is_ok()
             && !row.get::<_, bool>("paused")
             && amount(&row, "liability")?
                 .0
@@ -365,6 +396,7 @@ impl Service {
         let token = hex::encode(secret()?);
         tx.execute("INSERT INTO faucet_sessions(id,asset_id,recipient,token_digest,created_at) VALUES($1,$2,$3,$4,$5)", &[&id,&request.asset_id,&&request.recipient.0[..],&digest(&token),&now]).await?;
         tx.commit().await?;
+        drop(connection);
         Ok(SessionCreated {
             session_id: id,
             resume_token: token,
@@ -373,7 +405,12 @@ impl Service {
         })
     }
 
-    async fn authenticate(&self, tx: &Transaction<'_>, id: Uuid, token: &str) -> Result<Row> {
+    pub(crate) async fn authenticate(
+        &self,
+        tx: &Transaction<'_>,
+        id: Uuid,
+        token: &str,
+    ) -> Result<Row> {
         if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(Error::new(ErrorCode::UnauthorizedSession));
         }
@@ -381,7 +418,7 @@ impl Service {
             .ok_or_else(|| Error::new(ErrorCode::UnauthorizedSession))
     }
 
-    fn balance(row: &Row) -> Result<Balance> {
+    pub(crate) fn balance(row: &Row) -> Result<Balance> {
         let earned = amount(row, "earned")?;
         let reserved = amount(row, "reserved")?;
         let paid = amount(row, "paid")?;
@@ -411,12 +448,13 @@ impl Service {
         );
         let balance = Self::balance(&row)?;
         tx.commit().await?;
+        drop(connection);
         Ok(SessionStatus {
             session_id: id,
             recipient,
             asset: self.asset().await?,
             balance,
-            pending_payouts: vec![],
+            pending_payouts: self.pending_payouts(id).await?,
         })
     }
 
@@ -459,6 +497,7 @@ impl Service {
         self.expire(&tx, now).await?;
         let row = self.lock(&tx).await?;
         self.funded(&row, now)?;
+        self.payout_capacity(&tx, &row, now).await?;
         if row.get::<_, bool>("paused") {
             return Err(Error::new(ErrorCode::CapacityExhausted));
         }
