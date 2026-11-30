@@ -1,0 +1,41 @@
+# Initial production policy proposal
+
+Status: awaiting operator approval. These values are explicit launch inputs, not service defaults. Keep issuance paused until approval, backing, recovery and public acceptance checks are recorded.
+
+Only Base Sepolia (84532), test EQTY at `0x24159513a74ca294f5367764557438d318eb7ffe`, 18 decimals, is enabled. The funded signer is `0x2af1ab2c3ab2bf75268fc4d26786c34774beb7f6`. The verified token runtime hash is `0x9a52a63c6c7d001af783dd6a3cad1d3f288a508db3b81ef6c38d85779386660c`.
+
+| Work and token accounting | Proposed value |
+| --- | --- |
+| Policy version | 1 |
+| HashWX difficulty | 4,400,000 |
+| Reward per accepted proof | 0.0001 EQTY |
+| Minimum / automatic payout | 0.001 EQTY |
+| Maximum single payout | 0.01 EQTY |
+| Global issuance hour / UTC day | 1 / 10 EQTY |
+| Maximum outstanding liability | 10 EQTY |
+| Challenge lifetime / maximum proofs | 300 seconds / 16 |
+| Maximum overlapping challenges per session | 2 |
+| Session creation / retained session cap | 30 per minute / 10,000 |
+| Maximum inventory observation age | 300 seconds |
+
+Calibration uses the recorded single-worker Ubuntu x86-64 CI measurement of 436,388 attempts/second from [the baseline run](https://github.com/eqty-dao/faucet/actions/runs/46309903543/job/141493709777). Expected time is difficulty divided by attempts/second: about 10.1 CPU seconds per proof, 101 seconds per minimum payout, and 28 CPU hours per EQTY. The recorded matrix spans 225,836 to 439,876 attempts/second, corresponding to about 19.5 to 10 seconds per proof. A later local Apple ARM64 observation of 528,566 attempts/second corresponds to 8.3 seconds. These are measurements, not guaranteed rates; individual searches are random and contention, thermals and newer hardware change performance.
+
+A bounded five-minute single-worker run should earn roughly 0.003 EQTY at the reference rate, before protocol/network overhead. Ten proofs earn the minimum payout. Payout requests still require confirmed finality before receipt is reported. CPU usage is foreground, explicitly bounded, and controlled by the client. This policy imposes a measurable cost; it does not prove economic unprofitability or exclude optimized GPU implementations. Test EQTY has no promised monetary value, and no work is sold to fund the service.
+
+| Native gas and payout admission | Proposed value |
+| --- | --- |
+| Execution gas limit / fee ceiling | 100,000 gas / 1 gwei |
+| Priority fee ceiling | 0.1 gwei |
+| Native reserve per pending job | 0.0002 ETH |
+| Minimum native operating balance | 0.005 ETH |
+| Daily native allocation limit | 0.02 ETH |
+| Daily token payout allocation limit | 10 EQTY |
+| Pending jobs | 32 |
+| Broadcast attempts / replacements | 8 / 2 |
+| Broadcast / replacement / poll intervals | 10 / 120 / 10 seconds |
+| Maximum RPC head age | 300 seconds |
+| Required confirmation depth | 1, plus canonical finalized-block coverage |
+
+Admission reserves the full native allowance for every job, in addition to the operating floor. At most 0.0064 ETH is reserved across 32 simultaneous jobs. The execution fee ceiling is at most 0.0001 ETH; the remaining allowance accommodates Base L1/operator fees. Future total chain fees cannot be strictly capped by this estimate. Actual fees are accounted for; an overrun pauses the worker for investigation. Daily allocation limits are conservative admission limits, not promises that every allocation is spent or later freed within that day. Uncertain transactions retain their intent, nonce and reservations.
+
+The operator approved funding of 10,000 test EQTY and 0.1 Base Sepolia ETH. Funding and the separate local live acceptance are recorded in the orchestration evidence. Recheck the actual finalized inventory immediately before activation. Never replace these production values with cheap test fixture difficulty for public acceptance.

@@ -1,4 +1,4 @@
-# Application-only deployment. eqty-dao/caddy owns the shared HTTPS edge.
+# Application-only deployment. eqty-dao/infra owns the shared HTTPS edge.
 name: eqty-faucet
 services:
   db:

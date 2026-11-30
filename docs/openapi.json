@@ -370,6 +370,95 @@
         "security": []
       }
     },
+    "/build": {
+      "get": {
+        "operationId": "get__build",
+        "summary": "Executable version and corresponding source revision.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BuildInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Structured API error; retry only according to code and retry_after_seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Structured API error; retry only according to code and retry_after_seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Structured API error; retry only according to code and retry_after_seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Structured API error; retry only according to code and retry_after_seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Structured API error; retry only according to code and retry_after_seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Structured API error; retry only according to code and retry_after_seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Structured API error; retry only according to code and retry_after_seconds.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/sessions": {
       "post": {
         "operationId": "post__sessions",
@@ -1539,6 +1628,28 @@
         "properties": {
           "status": {
             "type": "string"
+          }
+        }
+      },
+      "BuildInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "source_revision",
+          "protocol_version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "source_revision": {
+            "type": "string"
+          },
+          "protocol_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         }
       }

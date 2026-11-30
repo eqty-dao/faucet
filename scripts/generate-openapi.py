@@ -33,6 +33,7 @@ obj('SessionStatus',{'session_id':ref('Uuid'),'asset':ref('Asset'),'recipient':r
 obj('ApiError',{'code':{'type':'string','enum':['invalid_request','invalid_proof','stale_challenge','duplicate_proof','unauthorized_session','insufficient_credit','capacity_exhausted','treasury_unavailable','overloaded','unsupported_asset','unsupported_version','payout_pending','idempotency_conflict','internal']},'message':text,'retry_after_seconds':nullable(integer)})
 obj('ServiceStatus',{'protocol_version':integer,'available':boolean,'message':text})
 obj('Health',{'status':text})
+obj('BuildInfo',{'version':text,'source_revision':text,'protocol_version':integer})
 paths={}
 def endpoint(method,path,summary,response,request=None,public=False,created=False):
     success='201' if created else '200'
@@ -52,6 +53,7 @@ endpoint('get','/assets','Advertised assets/policy; check availability before mi
 endpoint('get','/status','Public operational status.',ref('ServiceStatus'),public=True)
 endpoint('get','/health/live','Process liveness.',ref('Health'),public=True)
 endpoint('get','/health/ready','Dependency readiness.',ref('Health'),public=True)
+endpoint('get','/build','Executable version and corresponding source revision.',ref('BuildInfo'),public=True)
 endpoint('post','/sessions','Create recipient-bound session; return bearer credential once.',ref('SessionCreated'),'SessionRequest',public=True,created=True)
 endpoint('get','/sessions/{session_id}','Read durable balances and pending payouts.',ref('SessionStatus'))
 endpoint('post','/sessions/{session_id}/challenges','Issue immutable policy with reserved capacity for max_proofs.',ref('ChallengeEnvelope'),created=True)
