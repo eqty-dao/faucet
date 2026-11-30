@@ -111,6 +111,7 @@ async fn resume_preserves_credit_and_target_counts_only_new_work() {
 
 #[tokio::test]
 async fn interrupted_uncertain_proof_is_recovered_after_restart() {
+    let cancel = CancellationToken::new();
     let service = TestService::start(
         false,
         Faults {
@@ -119,22 +120,13 @@ async fn interrupted_uncertain_proof_is_recovered_after_restart() {
         },
     )
     .await;
+    service.interrupt_after_next_proof(cancel.clone());
     let directory = private_directory();
     {
         let mut client = FaucetClient::open(&service.endpoint, directory.path()).unwrap();
         client.prepare("base-sepolia", RECIPIENT).await.unwrap();
-        let result = client
-            .mine(
-                MiningOptions {
-                    duration: Some(Duration::from_millis(300)),
-                    ..options(1)
-                },
-                CancellationToken::new(),
-                |_| Ok(()),
-            )
-            .await
-            .unwrap();
-        assert_eq!(result.reason, StopReason::Duration);
+        let result = client.mine(options(1), cancel, |_| Ok(())).await.unwrap();
+        assert_eq!(result.reason, StopReason::Interrupted);
         assert_eq!(result.earned_this_run, Amount(0));
     }
     assert_eq!(service.counts().0, 1);
