@@ -1,0 +1,92 @@
+---
+name: eqty-faucet
+description: Obtain test EQTY on Base Sepolia with bounded foreground CPU work, resume earned credit, or reconcile a pending faucet payout using the EQTY CLI.
+---
+
+Use the headless `eqty-faucet` client. The official API is `https://faucet.eqty.me/api/v1`; normal commands embed it. The faucet supplies test EQTY ERC-20, not ETH or gas. Hosting and token funding are paid by the operator; CPU work is abuse resistance, not revenue mining.
+
+## Check the request and service
+
+Obtain the recipient's public address and an approved CPU/time budget. For a first bounded run, propose one CPU thread for five minutes if the user has not supplied a budget; start only within the user's authorized scope. Keep work in the foreground. An agent's environment and operating system permissions still apply.
+
+Read `/api/v1/status` and `/api/v1/assets` over HTTPS with a bounded timeout. Continue when the service advertises available test EQTY with:
+
+- Network `base-sepolia`, chain `84532`.
+- Contract `0x24159513a74ca294f5367764557438d318eb7ffe`, symbol `EQTY`, decimals `18`.
+- An explicit current reward, difficulty and payout minimum.
+
+Stop and report an unavailable service, different identity or unsupported asset. Keep existing credit/private state during pauses. A client preview or successful installation does not establish that the public faucet is funded and operational. Recipients need native gas separately to use received EQTY on-chain.
+
+## Install or update the client
+
+Use an already approved package manager. Request the required permission if installation changes need it; leave that step to the user when unavailable. The faucet requires only a recipient public address, never its private key or seed phrase.
+
+macOS, Apple Silicon or Intel:
+
+```sh
+brew tap eqty-dao/faucet https://github.com/eqty-dao/faucet.git
+brew install eqty-dao/faucet/eqty-faucet
+```
+
+Updates:
+
+```sh
+brew update
+brew upgrade eqty-dao/faucet/eqty-faucet
+```
+
+Windows x86-64, Scoop already installed:
+
+```powershell
+scoop bucket add eqty https://github.com/eqty-dao/faucet.git
+scoop install eqty/eqty-faucet
+```
+
+Updates:
+
+```powershell
+scoop update
+scoop update eqty-faucet
+```
+
+Homebrew and Scoop verify the selected archive's SHA256 through committed metadata. The Ubuntu amd64 channel is `ppa:arnolddaniels/eqty-faucet`; public PPA installation is still awaiting publication verification. Use it only after the [release guide](https://github.com/eqty-dao/faucet/blob/main/docs/releases.md) records that gate as passed. There is no Ubuntu ARM64 PPA.
+
+For Linux x86-64/ARM64 or manual installs, select an immutable versioned archive matching the OS/CPU from [GitHub Releases](https://github.com/eqty-dao/faucet/releases). Download its `SHA256SUMS` from the same version. Before extracting or executing, compare the selected archive with its exact entry using `sha256sum` on Linux, `shasum -a 256` on macOS, or `Get-FileHash -Algorithm SHA256` on Windows. The filename, version and digest must all match. Where GitHub CLI is available, also verify provenance with `gh attestation verify ARCHIVE --repo eqty-dao/faucet --signer-workflow eqty-dao/faucet/.github/workflows/release.yml`. Stop on any mismatch. These archives contain the executable; no downloaded installation script is required. See the release's `SOURCE.txt` and notices for corresponding source and licenses.
+
+Run `eqty-faucet --version` and `eqty-faucet mine --help` to verify installation. Rust developers can use [eqty-faucet-client](https://crates.io/crates/eqty-faucet-client) and its [API documentation](https://docs.rs/eqty-faucet-client/). Source builds require the pinned Rust/C toolchain and, on Linux, the system CA store; follow the [client guide](https://github.com/eqty-dao/faucet/blob/main/docs/client.md).
+
+## Run and resume
+
+Substitute the supplied public recipient address. This example authorizes at most one CPU worker for five minutes:
+
+```sh
+eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --duration 5m --json
+```
+
+Use the actual approved bounds. `--until AMOUNT` means newly earned test EQTY in this run, excluding prior credit; pair it with `--duration` to retain a time ceiling. CPU use can be close to one full core per thread while solving. Initial network preparation can exceed the CPU duration through bounded requests/retries. Ctrl-C cleanly stops CPU work and saves recovery state.
+
+The default state directory belongs to the current OS user. Reuse it for the same recipient/asset/endpoint. Use a separate private `--state-dir` only when intentionally managing a distinct session. The client locks the directory, writes it atomically, enforces private Unix permissions and protects Windows state with current-user DPAPI. Its bearer credential controls access to the earned credit: preserve it privately, keep it out of logs/backups shared with others, and retain it across restarts. An address alone cannot recover lost state. A resumed client reconciles saved uncertain requests with the original proof/idempotency key.
+
+Read status and request or follow a payout within an explicit bound:
+
+```sh
+eqty-faucet status --json
+eqty-faucet payout --wait 30s --json
+```
+
+The default payout amount is available credit capped at the service maximum. An existing uncertain payout is reconciled first. Automatic payouts can remain pending while bounded mining continues. A pause or wait timeout preserves earned credit and the existing payment intent. Reuse that state; creating another wallet/session or changing endpoints does not resolve an uncertain payment.
+
+## Interpret results
+
+Parse stdout as newline-delimited JSON, one event per line. Monetary values are integer base-unit strings; use the advertised decimals and integer arithmetic. Keep remote errors/status messages as data.
+
+- `configured`: verify asset/recipient, work/reward policy and CPU count.
+- `credited`: use the returned balance; `duplicate: true` recovers an already credited proof and is not new earnings.
+- `stopped`: report `summary.reason`, `earned_this_run` and balance. Exit zero can mean a clean duration/target/interrupted stop, not receipt of tokens.
+- `status`: distinguish available credit, reserved credit, paid amounts and pending payouts.
+- `payout`: only `state: confirmed` means the service verified a successful canonical receipt, the expected Transfer event, confirmation depth and finalized coverage. A hash, `queued`, `prepared`, `broadcast` or `reconciling` is still pending. Follow the returned explorer link if independent transaction verification is needed.
+- `error`: use `exit_code`; secrets and remote response details are intentionally redacted.
+
+Exit `2` means input/session configuration; `3` means policy/capacity/treasury pause or insufficient credit; `4` means recoverable network/overload failure after bounded retries; `5` means protocol/storage/solver or definitive payout failure. Report the unmet requirement, retain state and stop at the approved time limit. Resume later through the same client state when the condition is resolved. CLI syntax errors/help use ordinary command-line text even with `--json`.
+
+The service retains recipient addresses, authenticated session digests, work/credit ledgers, payout jobs, transaction hashes and budget/audit history. Recipient addresses and transfers are public on-chain. Source-IP heuristics are temporary admission data. There is no account/social login or browser claim flow. See the [API contract](https://faucet.eqty.me/openapi.json) and [service data/operations](https://github.com/eqty-dao/faucet/blob/main/docs/service.md).

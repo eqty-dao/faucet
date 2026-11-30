@@ -17,6 +17,7 @@ struct Database {
 }
 impl Database {
     async fn new() -> Self {
+        let _ = rustls::crypto::ring::default_provider().install_default();
         let base = std::env::var("FAUCET_TEST_DATABASE_URL")
             .expect("set the dedicated faucet_test database URL");
         let mut url = reqwest::Url::parse(&base).unwrap();
@@ -1050,5 +1051,65 @@ async fn version_one_database_upgrade_preserves_credit_and_concurrent_sessions_d
     .unwrap();
     drop(service);
     drop(sql);
+    db.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL"]
+async fn actual_service_serves_canonical_skill_and_openapi_without_changing_api() {
+    let db = Database::new().await;
+    let service = db.service(policy()).await;
+    let server = Server::start(&db, service.policy(), "127.0.0.1:0".parse().unwrap()).await;
+    let http = reqwest::Client::new();
+    let origin = format!("http://{}", server.address);
+    for (path, kind, expected) in [
+        ("/", "text/html", include_str!("../../../web/index.html")),
+        (
+            "/assets/style.css",
+            "text/css",
+            include_str!("../../../web/style.css"),
+        ),
+        (
+            "/assets/app.mjs",
+            "text/javascript",
+            include_str!("../../../web/app.mjs"),
+        ),
+        (
+            "/skill.md",
+            "text/markdown",
+            include_str!("../../../skills/eqty-faucet/SKILL.md"),
+        ),
+        (
+            "/openapi.json",
+            "application/json",
+            include_str!("../../../docs/openapi.json"),
+        ),
+    ] {
+        let response = http.get(format!("{origin}{path}")).send().await.unwrap();
+        assert!(response.status().is_success());
+        assert!(
+            response.headers()["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with(kind)
+        );
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        assert!(
+            response.headers()["content-security-policy"]
+                .to_str()
+                .unwrap()
+                .contains("frame-ancestors 'none'")
+        );
+        assert_eq!(response.text().await.unwrap(), expected);
+    }
+    let response = http
+        .get(format!("{origin}/api/v1/status"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    assert!(!response.json::<ServiceStatus>().await.unwrap().available);
+    server.stop().await;
+    drop(service);
     db.destroy().await;
 }
