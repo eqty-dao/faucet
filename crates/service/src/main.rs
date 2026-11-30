@@ -6,6 +6,14 @@ use std::{env, net::SocketAddr, time::Duration};
 
 #[tokio::main]
 async fn main() {
+    if env::args().nth(1).as_deref() == Some("--version") {
+        println!(
+            "eqty-faucet-service {} ({})",
+            env!("CARGO_PKG_VERSION"),
+            option_env!("FAUCET_BUILD_REVISION").unwrap_or("unreleased")
+        );
+        return;
+    }
     if run().await.is_err() {
         // Configuration can include connection credentials. Never print input or sources.
         eprintln!("Service startup or execution failed; check policy, key and database readiness.");
@@ -74,6 +82,20 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         return Ok(());
     }
+    let metrics_address: SocketAddr = env::var("FAUCET_METRICS_LISTEN")
+        .unwrap_or_else(|_| "127.0.0.1:9090".into())
+        .parse()?;
+    let metrics_listener = tokio::net::TcpListener::bind(metrics_address).await?;
+    let metrics_address = metrics_listener.local_addr()?;
+    let metrics_service = service.clone();
+    let metrics_task = tokio::spawn(async move {
+        axum::serve(
+            LimitedListener::new(metrics_listener, 16).expect("fixed socket limit"),
+            eqty_faucet_service::metrics::router(metrics_service)
+                .into_make_service_with_connect_info::<Peer>(),
+        )
+        .await
+    });
     let payout_task = payout_worker.map(|worker| tokio::spawn(worker.run()));
     let address: SocketAddr = env::var("FAUCET_LISTEN")
         .unwrap_or_else(|_| "127.0.0.1:8080".into())
@@ -91,20 +113,34 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     eprintln!("EQTY faucet service listening on {address}");
+    eprintln!("Operator metrics listening on {metrics_address}");
     let result = axum::serve(
         LimitedListener::new(listener, 256)?,
         eqty_faucet_service::site::router()
             .merge(api::router(service))
             .into_make_service_with_connect_info::<Peer>(),
     )
-    .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
+    .with_graceful_shutdown(shutdown_signal())
     .await;
     task.abort();
+    metrics_task.abort();
     if let Some(task) = payout_task {
         task.abort();
     }
     result?;
     Ok(())
+}
+
+async fn shutdown_signal() {
+    #[cfg(unix)]
+    {
+        let mut terminate =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+                .expect("install SIGTERM handler");
+        tokio::select! { _=tokio::signal::ctrl_c()=>{}, _=terminate.recv()=>{} }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = tokio::signal::ctrl_c().await;
+    }
 }

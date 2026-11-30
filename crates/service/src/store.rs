@@ -26,6 +26,7 @@ pub struct Service {
     policy: Arc<Policy>,
     key: Arc<[u8; 32]>,
     verifiers: Arc<Semaphore>,
+    verifier_limit: usize,
     verifications: Arc<AtomicU64>,
 }
 
@@ -94,6 +95,7 @@ impl Service {
             policy: Arc::new(policy),
             key: Arc::new(key),
             verifiers: Arc::new(Semaphore::new(verifier_limit)),
+            verifier_limit,
             verifications: Arc::new(AtomicU64::new(0)),
         };
         tokio::task::spawn_blocking(|| {
@@ -212,6 +214,10 @@ impl Service {
 
     pub fn policy(&self) -> &Policy {
         &self.policy
+    }
+    pub fn active_verifiers(&self) -> usize {
+        self.verifier_limit
+            .saturating_sub(self.verifiers.available_permits())
     }
     pub fn verification_count(&self) -> u64 {
         self.verifications.load(Ordering::Relaxed)

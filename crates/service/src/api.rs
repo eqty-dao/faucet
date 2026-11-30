@@ -152,6 +152,11 @@ async fn dispatch(
                 status: "ready".into(),
             }));
         }
+        (Method::GET, "build") => {
+            return Ok(json(
+                serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"source_revision":option_env!("FAUCET_BUILD_REVISION").unwrap_or("unreleased"),"protocol_version":API_VERSION}),
+            ));
+        }
         (Method::GET, "status") => {
             let available = service.asset().await?.available;
             return Ok(json(ServiceStatus {
@@ -186,7 +191,16 @@ async fn dispatch(
     if parts.len() == 3 && method == Method::POST {
         match parts[2] {
             "challenges" => return Ok(json(service.challenge(id, credential).await?)),
-            "proofs" => return Ok(json(service.submit(id, credential, parse(&bytes)?).await?)),
+            "proofs" => {
+                let result = service.submit(id, credential, parse(&bytes)?).await?;
+                if !result.duplicate {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"event":"proof_credited","credited":result.credited})
+                    );
+                }
+                return Ok(json(result));
+            }
             "payouts" => {
                 let key = headers
                     .get("Idempotency-Key")

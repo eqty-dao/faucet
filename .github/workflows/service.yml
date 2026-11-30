@@ -1,0 +1,124 @@
+name: Service image
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: service-image-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      reference: ${{ steps.publish.outputs.reference }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Prepare exact corresponding source
+        id: source
+        run: |
+          python3 scripts/service-source.py --output "$RUNNER_TEMP/service-source"
+          python3 - <<'PY'
+          import json, os, pathlib
+          info = json.loads(pathlib.Path(os.environ['RUNNER_TEMP'], 'service-source/service-source.json').read_text())
+          assert info['revision'] == os.environ['GITHUB_SHA']
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              for name in ['context', 'revision', 'version']:
+                  output.write(name + '=' + info[name] + '\n')
+          PY
+      - name: Build the Linux service from vendored source
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
+        with:
+          context: ${{ steps.source.outputs.context }}
+          platforms: linux/amd64
+          load: true
+          tags: ghcr.io/eqty-dao/faucet-service:sha-${{ github.sha }}
+          build-args: SOURCE_REVISION=${{ github.sha }}
+          cache-from: type=gha,scope=faucet-service-amd64
+          cache-to: type=gha,mode=max,scope=faucet-service-amd64
+          provenance: false
+      - name: Test the actual image and backup restoration
+        env:
+          IMAGE: ghcr.io/eqty-dao/faucet-service:sha-${{ github.sha }}
+          REVISION: ${{ steps.source.outputs.revision }}
+          VERSION: ${{ steps.source.outputs.version }}
+        run: python3 scripts/smoke-service-image.py --image "$IMAGE" --revision "$REVISION" --version "$VERSION"
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        name: Publish only the tested image
+        id: publish
+        env:
+          IMAGE: ghcr.io/eqty-dao/faucet-service:sha-${{ github.sha }}
+        run: |
+          docker push "$IMAGE"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")
+          printf 'digest=%s\n' "${digest#*@}" >> "$GITHUB_OUTPUT"
+          printf 'reference=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-name: ghcr.io/eqty-dao/faucet-service
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: service-corresponding-source
+          path: ${{ runner.temp }}/service-source/archives/*
+          retention-days: 30
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.FAUCET_DEPLOY_HOST != ''
+    needs: image
+    runs-on: ubuntu-24.04
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Deploy only the faucet application project
+        env:
+          FAUCET_IMAGE: ${{ needs.image.outputs.reference }}
+          FAUCET_DEPLOY_HOST: ${{ vars.FAUCET_DEPLOY_HOST }}
+          FAUCET_DEPLOY_USER: ${{ vars.FAUCET_DEPLOY_USER }}
+          FAUCET_DEPLOY_SSH_KEY: ${{ secrets.FAUCET_DEPLOY_SSH_KEY }}
+          FAUCET_DEPLOY_KNOWN_HOSTS: ${{ secrets.FAUCET_DEPLOY_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          : "${FAUCET_IMAGE:?}" "${FAUCET_DEPLOY_HOST:?}" "${FAUCET_DEPLOY_USER:?}" "${FAUCET_DEPLOY_SSH_KEY:?}" "${FAUCET_DEPLOY_KNOWN_HOSTS:?}"
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$GITHUB_ACTOR" =~ ^[a-zA-Z0-9_-]+(\[bot\])?$ ]]
+          umask 077
+          printf '%s\n' "$FAUCET_DEPLOY_SSH_KEY" > "$RUNNER_TEMP/faucet-key"
+          printf '%s\n' "$FAUCET_DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/faucet-known-hosts"
+          ssh_options=(-i "$RUNNER_TEMP/faucet-key" -l "$FAUCET_DEPLOY_USER" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$RUNNER_TEMP/faucet-known-hosts")
+          tar -cf "$RUNNER_TEMP/faucet-release.tar" deploy/compose.yaml scripts/deploy-service.py
+          ssh "${ssh_options[@]}" -- "$FAUCET_DEPLOY_HOST" "umask 077; mkdir -p \"\$HOME/eqty-faucet/releases/$GITHUB_SHA\"; tar -xf - -C \"\$HOME/eqty-faucet/releases/$GITHUB_SHA\"" < "$RUNNER_TEMP/faucet-release.tar"
+          printf '%s' "$GHCR_TOKEN" | ssh "${ssh_options[@]}" -- "$FAUCET_DEPLOY_HOST" "umask 077; mkdir -p \"\$HOME/eqty-faucet/.docker-deploy\"; export DOCKER_CONFIG=\"\$HOME/eqty-faucet/.docker-deploy\"; docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh "${ssh_options[@]}" -- "$FAUCET_DEPLOY_HOST" bash -s -- "$GITHUB_SHA" "$FAUCET_IMAGE" <<'REMOTE'
+          set -euo pipefail
+          export DOCKER_CONFIG="$HOME/eqty-faucet/.docker-deploy"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          python3 "$HOME/eqty-faucet/releases/$1/scripts/deploy-service.py" --release "$HOME/eqty-faucet/releases/$1" --image "$2"
+          REMOTE
+          # Initial edge handoff and ACME issuance can follow private backend readiness.
+          # Keep the public TLS gate mandatory and bounded during that coordinated rollout.
+          curl --fail --silent --show-error --retry 90 --retry-delay 5 --retry-all-errors --retry-max-time 600 --max-time 5 https://faucet.eqty.me/api/v1/health/ready

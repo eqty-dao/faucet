@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""Update only the faucet Compose project using an already tested immutable image digest."""
+import argparse
+import fcntl
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--release', type=Path, required=True)
+parser.add_argument('--image', required=True)
+parser.add_argument('--root', type=Path, default=Path.home() / 'eqty-faucet')
+args = parser.parse_args()
+if not re.fullmatch(r'ghcr\.io/eqty-dao/faucet-service@sha256:[a-f0-9]{64}', args.image):
+    raise SystemExit('require the tested immutable faucet service digest')
+root = args.root.resolve()
+root.mkdir(mode=0o700, parents=True, exist_ok=True)
+# Operator provisioning owns these files; a code deployment must never overwrite them.
+for name in ['runtime.env', 'policy.json', 'payout-policy.json', 'secrets/signer.key', 'secrets/postgres-password']:
+    if not (root / name).is_file():
+        raise SystemExit('missing operator-provisioned configuration: ' + name)
+with (root / 'deploy.lock').open('w') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    subprocess.run(['docker', 'network', 'inspect', 'eqty-proxy'], check=True, stdout=subprocess.DEVNULL)
+    candidate = args.release.resolve() / 'deploy/compose.yaml'
+    interpolation = root / 'image.env'
+    temporary = root / 'image.env.new'
+    descriptor = os.open(temporary, os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600)
+    with os.fdopen(descriptor, 'w') as output:
+        output.write('FAUCET_IMAGE=' + args.image + '\n')
+    # Validate before activating files. The explicit project directory resolves operator configuration.
+    subprocess.run(['docker', 'compose', '--project-directory', str(root), '--env-file', str(temporary), '-f', str(candidate), 'config', '--quiet'], check=True)
+    if interpolation.exists():
+        shutil.copyfile(interpolation, root / 'image.env.previous')
+    shutil.copyfile(candidate, root / 'compose.yaml.new')
+    os.replace(root / 'compose.yaml.new', root / 'compose.yaml')
+    os.replace(temporary, interpolation)
+    compose = ['docker', 'compose', '--project-directory', str(root), '--env-file', str(interpolation), '-f', str(root / 'compose.yaml')]
+    subprocess.run([*compose, 'pull', 'service', 'db'], check=True)
+    subprocess.run([*compose, 'up', '-d', '--wait', 'db'], check=True)
+    subprocess.run([*compose, 'up', '-d', '--no-deps', '--wait', 'service'], check=True)
+    print('Faucet service/database updated; Hub and shared Caddy projects untouched.')

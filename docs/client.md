@@ -1,6 +1,6 @@
 # Headless client
 
-The Rust library and CLI implement the same flow. This is a client preview; the public faucet service is not available yet. Check [GitHub Releases](https://github.com/eqty-dao/faucet/releases) for published client versions and the [release guide](releases.md) for package-channel publication gates. The local test fixture exercises real HashWX work and HTTP, but its balances and transaction hashes are simulated, in memory, and have no on-chain value.
+The Rust library and CLI implement the same flow. Check [GitHub Releases](https://github.com/eqty-dao/faucet/releases) for published client versions, the [release guide](releases.md) for package-channel publication gates, and the public `/api/v1/status` and `/api/v1/assets` before starting work. Public deployment acceptance is tracked separately in the [deployment guide](deployment.md). The local test fixture exercises real HashWX work and HTTP, but its balances and transaction hashes are simulated, in memory, and have no on-chain value.
 
 ## Local development
 
