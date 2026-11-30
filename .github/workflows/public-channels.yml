@@ -4,7 +4,7 @@ on:
     inputs:
       channel:
         type: choice
-        options: [native, ppa]
+        options: [native, upgrade, ppa]
         default: native
       ubuntu_series:
         type: choice
@@ -27,7 +27,11 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'
       HOMEBREW_NO_ANALYTICS: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
       SCOOP: ${{ github.workspace }}/scoop-root
+      UPGRADE: ${{ inputs.channel == 'upgrade' }}
+      PREVIOUS_METADATA_REVISION: b20b23fcad76bed08e1823a52cb7ee8ddc3d0a7d
+      PREVIOUS_VERSION: '0.1.0'
     defaults:
       run:
         shell: bash
@@ -44,7 +48,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python - <<'PY'
-          import hashlib, json, pathlib, subprocess, tarfile
+          import hashlib, json, os, pathlib, subprocess, tarfile
           version = json.loads(pathlib.Path('bucket/eqty-faucet.json').read_text())['version']
           subprocess.run(['gh', 'release', 'download', 'v' + version, '--repo', 'eqty-dao/faucet', '--dir', 'inputs', '--pattern', '*source.tar.gz', '--pattern', 'release.json', '--pattern', 'eqty-faucet.rb', '--pattern', 'eqty-faucet.json'], check=True)
           for local, asset in [('Formula/eqty-faucet.rb', 'eqty-faucet.rb'), ('bucket/eqty-faucet.json', 'eqty-faucet.json')]:
@@ -56,15 +60,30 @@ jobs:
           with tarfile.open(archive) as bundle:
               bundle.extractall('work', filter='data')
           next(pathlib.Path('work').iterdir()).rename('source')
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('CLIENT_VERSION=' + version + '\n')
           PY
       - if: runner.os == 'macOS'
         name: Install and update through the public Homebrew tap
         run: |
           brew tap eqty-dao/faucet https://github.com/eqty-dao/faucet.git
+          tap="$(brew --repo eqty-dao/faucet)"
+          if test "$UPGRADE" = true; then
+            git -C "$tap" fetch --depth=1 origin "$PREVIOUS_METADATA_REVISION"
+            git -C "$tap" checkout --detach FETCH_HEAD
+          fi
           brew install eqty-dao/faucet/eqty-faucet
+          if test "$UPGRADE" = true; then
+            old_prefix="$(cd "$(brew --prefix eqty-faucet)" && pwd -P)"
+            test "$("$old_prefix/bin/eqty-faucet" --version)" = "eqty-faucet $PREVIOUS_VERSION"
+            echo "EQTY_FAUCET_OLD_BINARY=$old_prefix/bin/eqty-faucet" >> "$GITHUB_ENV"
+            git -C "$tap" checkout main
+            git -C "$tap" pull --ff-only origin main
+          fi
           brew upgrade eqty-dao/faucet/eqty-faucet
           brew test eqty-dao/faucet/eqty-faucet
           test -f "$(brew --prefix eqty-faucet)/share/doc/eqty-faucet/SOURCE.txt"
+          test "$("$(brew --prefix eqty-faucet)/bin/eqty-faucet" --version)" = "eqty-faucet $CLIENT_VERSION"
           echo "EQTY_FAUCET_TEST_BINARY=$(brew --prefix eqty-faucet)/bin/eqty-faucet" >> "$GITHUB_ENV"
       - if: runner.os == 'Windows'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -82,21 +101,42 @@ jobs:
           $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
           & $scoop bucket add eqty https://github.com/eqty-dao/faucet.git
           if ($LASTEXITCODE) { throw 'Scoop bucket add failed' }
+          $bucket = Join-Path $env:SCOOP 'buckets/eqty'
+          if ($env:UPGRADE -eq 'true') {
+            git -C $bucket fetch --depth=1 origin $env:PREVIOUS_METADATA_REVISION
+            if ($LASTEXITCODE) { throw 'Could not fetch previous public manifest' }
+            git -C $bucket checkout --detach FETCH_HEAD
+            if ($LASTEXITCODE) { throw 'Could not select previous public manifest' }
+          }
           & $scoop install --no-update-scoop eqty/eqty-faucet
           if ($LASTEXITCODE) { throw 'Scoop installation failed' }
+          if ($env:UPGRADE -eq 'true') {
+            $old = Join-Path $env:SCOOP "apps/eqty-faucet/$env:PREVIOUS_VERSION/eqty-faucet.exe"
+            if ((& $old --version) -ne "eqty-faucet $env:PREVIOUS_VERSION") { throw 'Wrong previous client version' }
+            "EQTY_FAUCET_OLD_BINARY=$old" >> $env:GITHUB_ENV
+            git -C $bucket checkout main
+            if ($LASTEXITCODE) { throw 'Could not select current public manifest' }
+            git -C $bucket pull --ff-only origin main
+            if ($LASTEXITCODE) { throw 'Could not update public bucket' }
+          }
           # Keep the package-manager implementation pinned during this test.
           & $scoop config last_update ([System.DateTime]::Now.ToString('o'))
           if ($LASTEXITCODE) { throw 'Scoop configuration failed' }
           & $scoop update eqty-faucet
           if ($LASTEXITCODE) { throw 'Scoop update failed' }
           $binary = Join-Path $env:SCOOP 'apps/eqty-faucet/current/eqty-faucet.exe'
-          & $binary --version
+          $version = & $binary --version
           if ($LASTEXITCODE) { throw 'Installed Scoop binary failed' }
+          if ($version -ne "eqty-faucet $env:CLIENT_VERSION") { throw 'Wrong installed client version' }
           if (!(Test-Path "$env:SCOOP/apps/eqty-faucet/current/SOURCE.txt")) { throw 'Missing corresponding-source notice' }
           "EQTY_FAUCET_TEST_BINARY=$binary" >> $env:GITHUB_ENV
       - name: Exercise the publicly installed binary
         working-directory: source
         run: cargo test --offline --locked -p eqty-faucet --test headless
+      - if: inputs.channel == 'upgrade'
+        name: Verify private state and credit across released versions
+        working-directory: source
+        run: cargo test --offline --locked -p eqty-faucet --test headless -- --ignored
 
   ppa:
     if: github.event_name == 'workflow_dispatch' && inputs.channel == 'ppa'

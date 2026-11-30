@@ -294,7 +294,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "eqty-faucet-client",
@@ -309,7 +309,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-client"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "directories",
@@ -329,7 +329,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-pow"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "cc",
  "eqty-faucet-protocol",
@@ -341,7 +341,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-protocol"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "hex",
  "serde",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-service"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "errno"
