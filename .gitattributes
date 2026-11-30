@@ -1,0 +1,3 @@
+# Published channel metadata must remain byte-identical on every checkout.
+Formula/*.rb text eol=lf
+bucket/*.json text eol=lf
