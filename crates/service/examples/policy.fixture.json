@@ -1,0 +1,26 @@
+{
+  "asset": {
+    "id": "eqty-base-sepolia",
+    "network": "base-sepolia",
+    "chain_id": 84532,
+    "token": "0x0707070707070707070707070707070707070707",
+    "symbol": "EQTY",
+    "decimals": 6,
+    "policy_version": 1,
+    "reward": "7",
+    "difficulty": "2",
+    "min_payout": "100",
+    "max_payout": "1000",
+    "auto_payout": null,
+    "explorer_transaction_url": "https://sepolia.basescan.org/tx/"
+  },
+  "hour_budget": "10000",
+  "day_budget": "10000",
+  "liability_limit": "10000",
+  "challenge_lifetime_seconds": 120,
+  "proofs_per_challenge": 2,
+  "max_open_challenges_per_session": 2,
+  "inventory_max_age_seconds": 300,
+  "sessions_per_minute": 100,
+  "max_sessions": 1000
+}
