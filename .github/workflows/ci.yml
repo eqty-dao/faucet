@@ -52,6 +52,8 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf
         with:
           version: v1.7.1
+      - name: Verify browser policy handling
+        run: node --test web/app.test.mjs
       - name: Verify local EVM fixture compiler output
         run: |
           forge build --root crates/service/tests/evm

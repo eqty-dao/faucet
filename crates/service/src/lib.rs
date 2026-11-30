@@ -5,6 +5,7 @@ pub mod listener;
 mod payout_store;
 pub mod payouts;
 pub mod rpc;
+pub mod site;
 mod store;
 pub mod worker;
 

@@ -93,7 +93,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     eprintln!("EQTY faucet service listening on {address}");
     let result = axum::serve(
         LimitedListener::new(listener, 256)?,
-        api::router(service).into_make_service_with_connect_info::<Peer>(),
+        eqty_faucet_service::site::router()
+            .merge(api::router(service))
+            .into_make_service_with_connect_info::<Peer>(),
     )
     .with_graceful_shutdown(async {
         let _ = tokio::signal::ctrl_c().await;
