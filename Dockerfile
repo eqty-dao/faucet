@@ -1,5 +1,5 @@
 # The build compiles exclusively from the clean, vendored corresponding-source archive.
-FROM rust:1.97.1-slim-bookworm@sha256:39f68a3e8e3ff425f8945ffa91128e60ff930d53e17fbb5214e95824bdd46f1b AS builder
+FROM rust:1.97.1-slim-trixie@sha256:fc0648ac2962539be80bd424729a20fd80f7b64bfba7e90bbd642aed6c697c5a AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev python3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY CORRESPONDING-SOURCE.tar.gz /source.tar.gz
@@ -23,7 +23,7 @@ import release
 release.dependency_notices(pathlib.Path('/build/source'), pathlib.Path('/build/dependency-licenses'))
 PY
 
-FROM debian:bookworm-slim@sha256:311f7a192fd9a92b165a86b32fa3aae9005b11849bfb1db2d4fd784559ee464f
+FROM debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
 ARG SOURCE_REVISION
 LABEL org.opencontainers.image.source="https://github.com/eqty-dao/faucet" \

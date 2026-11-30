@@ -22,7 +22,7 @@ Read `service-source.json` for the exact context, revision, version and archive 
 
 ## Host and configuration
 
-`deploy/compose.yaml` owns only the faucet application and its dedicated PostgreSQL volume on the existing Hub VPS. The shared HTTPS edge and both host routes belong to [eqty-dao/caddy](https://github.com/eqty-dao/caddy), with its own CI and Compose project. This application's CI never copies, restarts or reloads Caddy or the Hub.
+`deploy/compose.yaml` owns only the faucet application and its dedicated PostgreSQL volume on the existing Hub VPS. The shared HTTPS edge and both host routes belong to [eqty-dao/infra](https://github.com/eqty-dao/infra), with its own CI and Compose project. This application's CI never copies, restarts or reloads Caddy or the Hub.
 
 The HTTP application joins the pre-existing external `eqty-proxy` network as `eqty-faucet`; the database has no published port and an internal network. Only Caddy publishes ports 80/443. Compose bounds service/database CPU at 0.5/0.35 with 384 MiB memory each. The selected shared VPS has 2 CPUs and 8 GiB; verify actual load before increasing admission. The service's 9090 telemetry port is internal and never forwarded by the proxy.
 
