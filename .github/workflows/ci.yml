@@ -49,5 +49,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: 1.97.1
-      - name: Exercise transactions, limits and real service process restart
-        run: cargo test -p eqty-faucet-service --test persistence --locked -- --ignored
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf
+        with:
+          version: v1.7.1
+      - name: Verify local EVM fixture compiler output
+        run: |
+          forge build --root crates/service/tests/evm
+          python3 scripts/check-evm-fixtures.py
+      - name: Exercise transactions, process restart, and actual local EVM payouts
+        run: cargo test -p eqty-faucet-service --locked -- --include-ignored
