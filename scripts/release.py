@@ -138,6 +138,8 @@ def binary(root, executable, source_path, target, output):
     if host != target:
         raise ValueError("release binaries must be built and tested on their native target")
     info.update({"target": target, "source_archive": source_path.name, "source_sha256": digest(source_path), "rustc": run("rustc", "--version")})
+    if target.endswith("msvc"):
+        info["target_rustflags"] = os.environ.get("CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS", "")
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temporary:
         stage = Path(temporary)

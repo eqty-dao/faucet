@@ -5,12 +5,21 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import release
+from package_fixture import LoopbackServer
+from http.server import SimpleHTTPRequestHandler
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_loopback_archive_server_does_not_require_reverse_dns(self):
+        with patch("socket.getfqdn", side_effect=AssertionError("unexpected DNS lookup")):
+            with LoopbackServer(("127.0.0.1", 0), SimpleHTTPRequestHandler) as server:
+                self.assertEqual(server.server_name, "127.0.0.1")
+                self.assertGreater(server.server_port, 0)
+
     def test_binary_notices_include_nested_and_explicit_dependency_licenses(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -80,6 +80,8 @@ jobs:
             exe: '.exe'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    env:
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
     permissions:
       contents: read
       id-token: write
@@ -110,15 +112,29 @@ jobs:
           PY
       - run: cargo fmt --all -- --check
         working-directory: source
-      - run: cargo clippy --workspace --all-targets --offline --locked -- -D warnings
+      - run: cargo clippy --workspace --all-targets --target ${{ matrix.target }} --offline --locked -- -D warnings
         working-directory: source
-      - run: cargo test --workspace --offline --locked
+      - run: cargo test --workspace --target ${{ matrix.target }} --offline --locked
         working-directory: source
-      - run: cargo build --release --offline --locked -p eqty-faucet
+      - run: cargo build --release --target ${{ matrix.target }} --offline --locked -p eqty-faucet
         working-directory: source
       - name: Package tested native executable
         working-directory: source
-        run: python scripts/release.py binary --executable target/release/eqty-faucet${{ matrix.exe }} --source ../inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --target ${{ matrix.target }} --output ../packages
+        run: python scripts/release.py binary --executable target/${{ matrix.target }}/release/eqty-faucet${{ matrix.exe }} --source ../inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --target ${{ matrix.target }} --output ../packages
+      - if: runner.os == 'Windows'
+        name: Require a self-contained Windows C runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $dumpbin = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | Select-Object -First 1
+          if (!$dumpbin) { throw 'MSVC dumpbin was not found' }
+          $imports = & $dumpbin /DEPENDENTS source/target/${{ matrix.target }}/release/eqty-faucet.exe
+          if ($LASTEXITCODE) { throw 'Could not inspect Windows imports' }
+          $imports | Write-Output
+          if ($imports -match '(?i)(vcruntime|msvcp|ucrtbase|api-ms-win-crt)') {
+            throw 'Release binary unexpectedly requires a separately installed C runtime'
+          }
       - name: Extract and select packaged executable
         env:
           EXECUTABLE_SUFFIX: ${{ matrix.exe }}
@@ -138,7 +154,7 @@ jobs:
           PY
       - name: Exercise actual packaged CLI against local HTTP fixture
         working-directory: source
-        run: cargo test --offline --locked -p eqty-faucet --test headless
+        run: cargo test --target ${{ matrix.target }} --offline --locked -p eqty-faucet --test headless
       - if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
         with:
@@ -292,7 +308,7 @@ jobs:
       - if: runner.os == 'macOS'
         name: Install from the generated Homebrew formula
         run: |
-          python scripts/package-fixture.py --artifacts native --channels channels --repository "$RUNNER_TEMP/eqty-package-fixture" --ready "$RUNNER_TEMP/package-ready.json" >"$RUNNER_TEMP/package-http.log" 2>&1 &
+          python scripts/package_fixture.py --artifacts native --channels channels --repository "$RUNNER_TEMP/eqty-package-fixture" --ready "$RUNNER_TEMP/package-ready.json" >"$RUNNER_TEMP/package-http.log" 2>&1 &
           echo "PACKAGE_HTTP_PID=$!" >> "$GITHUB_ENV"
           for i in {1..30}; do
             if test -f "$RUNNER_TEMP/package-ready.json"; then break; fi
@@ -320,7 +336,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$env:SCOOP/shims", "$env:SCOOP/cache", "$env:SCOOP/buckets", "$env:SCOOP/persist" | Out-Null
           $repository = Join-Path $env:RUNNER_TEMP 'eqty-package-fixture'
           $ready = Join-Path $env:RUNNER_TEMP 'package-ready.json'
-          $server = Start-Process python -ArgumentList @('scripts/package-fixture.py', '--artifacts', 'native', '--channels', 'channels', '--repository', "`"$repository`"", '--ready', "`"$ready`"") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/package-http.log" -RedirectStandardError "$env:RUNNER_TEMP/package-http-error.log"
+          $server = Start-Process python -ArgumentList @('scripts/package_fixture.py', '--artifacts', 'native', '--channels', 'channels', '--repository', "`"$repository`"", '--ready', "`"$ready`"") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/package-http.log" -RedirectStandardError "$env:RUNNER_TEMP/package-http-error.log"
           "PACKAGE_HTTP_PID=$($server.Id)" >> $env:GITHUB_ENV
           for ($i = 0; $i -lt 30 -and !(Test-Path $ready); $i++) {
             if ($server.HasExited) {
@@ -331,7 +347,8 @@ jobs:
           }
           if (!(Test-Path $ready)) { throw 'Package fixture did not become ready' }
           $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
-          & $scoop bucket add eqty $repository
+          $repositoryUrl = ([System.Uri]$repository).AbsoluteUri
+          & $scoop bucket add eqty $repositoryUrl
           if ($LASTEXITCODE) { throw 'Scoop bucket add failed' }
           & $scoop install --no-update-scoop eqty/eqty-faucet
           if ($LASTEXITCODE) { throw 'Scoop installation failed' }
