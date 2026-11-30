@@ -429,8 +429,7 @@ jobs:
                   '--source-ref', 'refs/tags/' + tag,
                   '--deny-self-hosted-runners'], check=True)
           assets = [str(path) for path in sorted(artifacts.rglob('*')) if path.is_file()]
-          notes = 'Headless test-EQTY client. Test EQTY is not native gas. Verify SHA256SUMS and GitHub attestations before use. Complete corresponding source and dependency licenses are included. Package-manager definitions are release assets; merge them into Formula/ and bucket/ before advertising those channels.'
-          args = ['gh', 'release', 'create', tag, '--verify-tag', '--draft', '--title', 'EQTY Faucet ' + tag, '--notes', notes]
+          args = ['gh', 'release', 'create', tag, '--verify-tag', '--draft', '--title', 'EQTY Faucet ' + tag, '--notes-file', 'RELEASE_NOTES.md']
           if '-' in metadata['version']:
               args.append('--prerelease')
           subprocess.run(args + assets, check=True)
