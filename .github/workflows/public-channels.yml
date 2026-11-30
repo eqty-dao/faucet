@@ -10,6 +10,10 @@ on:
         type: choice
         options: [noble, resolute]
         default: resolute
+      debian_revision:
+        type: string
+        description: 'Published Debian packaging revision, independent of the client version'
+        default: '1'
   push:
     branches: [main]
     paths: ['Formula/**', 'bucket/**', '.github/workflows/public-channels.yml']
@@ -148,6 +152,7 @@ jobs:
       image: ${{ inputs.ubuntu_series == 'noble' && 'ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b' || 'ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db' }}
     env:
       SERIES: ${{ inputs.ubuntu_series }}
+      DEBIAN_REVISION: ${{ inputs.debian_revision }}
       ARCHIVE_FINGERPRINT: FCD72D1DCA92F280C4EF7D84A42AD1D85A19B679
       RUSTC: /usr/bin/rustc-1.97
       RUSTDOC: /usr/bin/rustdoc-1.97
@@ -161,7 +166,9 @@ jobs:
       - name: Pin the PPA archive signing key and repository
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, subprocess, urllib.request
+          import json, os, pathlib, re, subprocess, urllib.request
+          revision = os.environ['DEBIAN_REVISION']
+          assert re.fullmatch(r'[1-9][0-9]*', revision), 'Invalid Debian packaging revision'
           api = 'https://api.launchpad.net/devel/~arnolddaniels/+archive/ubuntu/eqty-faucet'
           with urllib.request.urlopen(api + '?ws.op=getSigningKeyData&ws.size=100', timeout=30) as response:
               key = json.load(response)
@@ -180,7 +187,7 @@ jobs:
           version = json.loads(pathlib.Path('bucket/eqty-faucet.json').read_text())['version']
           with open(os.environ['GITHUB_ENV'], 'a') as output:
               output.write('CLIENT_VERSION=' + version + '\n')
-              output.write('PACKAGE_VERSION=' + version + '-1~' + os.environ['SERIES'] + '1\n')
+              output.write('PACKAGE_VERSION=' + version + '-' + revision + '~' + os.environ['SERIES'] + '1\n')
           PY
       - name: Install and update the actual PPA package
         run: |

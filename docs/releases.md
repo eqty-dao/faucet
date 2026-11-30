@@ -60,16 +60,18 @@ dpkg-buildpackage -S -us -uc
 
 Use the same process with `--series resolute` and a separate output directory. Install the declared Build-Depends before invoking `dpkg-buildpackage`. It requires Python 3.12+, not a downloaded installation script. The generated `.orig.tar.gz` is byte-for-byte the same tested corresponding-source archive, under Debian's required filename.
 
+Packaging-only corrections use a higher Debian revision, without replacing the client release or its immutable source. From the reviewed packaging checkout, add `--debian-revision 2 --packaging-directory packaging/debian` to `prepare`. The selected templates become the separate `debian/` wrapper; archived upstream files and the `.orig.tar.gz` stay unchanged. Review and sign the new `.dsc`, `.buildinfo` and `.changes` files normally. Never reuse an uploaded package version. Revision 2 adds `ca-certificates` to Build-Depends: the client tests construct the platform TLS verifier even for loopback HTTP and require the system trust store at build time. CI removes the incidental bootstrap CA package, requires dependency checking to reject its absence, then installs the declared build dependencies and runs the full build/tests.
+
 After the owner/PPA, imported signing key, upload transport and Launchpad permissions are confirmed, sign the generated source changes with `debsign -kKEY_FINGERPRINT PATH_TO_SOURCE.changes`, then upload with `dput ppa:OWNER/ARCHIVE PATH_TO_SOURCE.changes`. These are manual authenticated publisher steps; no signing key is placed in a build archive. Inspect accepted signatures and both Launchpad build records, then verify APT installation/upgrade and `apt-get source eqty-faucet` from the actual PPA. Source retrieval requires the PPA's `deb-src` entry to be enabled. Do not advertise an uncreated PPA or treat local `.deb` installation as proof of PPA publication.
 
 After Launchpad publishes the package indexes, verify each series through native amd64 CI:
 
 ```sh
-gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=noble
-gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=resolute
+gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=noble --field debian_revision=2
+gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=resolute --field debian_revision=2
 ```
 
-This reads the public archive key from Launchpad and requires its pinned fingerprint, installs through normal signed APT, runs the initial-version update check, retrieves the signed source package, compares its complete orig archive and source identity with the GitHub release, and tests the actual PPA-installed CLI against the local HTTP fixture. Unpublished indexes, unavailable packages or failed signature checks fail the job. It does not retry Launchpad builds or disable APT verification. The package version is pinned to the current client version and initial Debian revision for the selected series.
+This reads the public archive key from Launchpad and requires its pinned fingerprint, installs through normal signed APT, runs the initial-version update check, retrieves the signed source package, compares its complete orig archive and source identity with the GitHub release, and tests the actual PPA-installed CLI against the local HTTP fixture. Unpublished indexes, unavailable packages or failed signature checks fail the job. It does not retry Launchpad builds or disable APT verification. The package version is pinned to the current client version and the explicitly selected Debian revision for the selected series; the input defaults to revision 1 for a new upstream release.
 
 See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/user/how-to/packaging/build-deb-packages-in-launchpad/) for signing-key/account setup.
 
