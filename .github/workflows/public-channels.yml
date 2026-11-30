@@ -1,0 +1,86 @@
+name: Public client channels
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['Formula/**', 'bucket/**', '.github/workflows/public-channels.yml']
+permissions:
+  contents: read
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+      SCOOP: ${{ github.workspace }}/scoop-root
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+      - name: Verify published metadata and corresponding source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python - <<'PY'
+          import hashlib, json, pathlib, subprocess, tarfile
+          version = json.loads(pathlib.Path('bucket/eqty-faucet.json').read_text())['version']
+          subprocess.run(['gh', 'release', 'download', 'v' + version, '--repo', 'eqty-dao/faucet', '--dir', 'inputs', '--pattern', '*source.tar.gz', '--pattern', 'release.json', '--pattern', 'eqty-faucet.rb', '--pattern', 'eqty-faucet.json'], check=True)
+          for local, asset in [('Formula/eqty-faucet.rb', 'eqty-faucet.rb'), ('bucket/eqty-faucet.json', 'eqty-faucet.json')]:
+              assert pathlib.Path(local).read_bytes() == pathlib.Path('inputs', asset).read_bytes(), 'Channel metadata differs from the release'
+          identity = json.loads(pathlib.Path('inputs/release.json').read_text())
+          archive = pathlib.Path('inputs', identity['source_archive'])
+          assert hashlib.sha256(archive.read_bytes()).hexdigest() == identity['source_sha256']
+          subprocess.run(['gh', 'attestation', 'verify', str(archive), '--repo', 'eqty-dao/faucet', '--signer-workflow', 'eqty-dao/faucet/.github/workflows/release.yml', '--source-ref', 'refs/tags/v' + version, '--source-digest', identity['revision'], '--deny-self-hosted-runners'], check=True)
+          with tarfile.open(archive) as bundle:
+              bundle.extractall('work', filter='data')
+          next(pathlib.Path('work').iterdir()).rename('source')
+          PY
+      - if: runner.os == 'macOS'
+        name: Install and update through the public Homebrew tap
+        run: |
+          brew tap eqty-dao/faucet https://github.com/eqty-dao/faucet.git
+          brew install eqty-dao/faucet/eqty-faucet
+          brew upgrade eqty-dao/faucet/eqty-faucet
+          brew test eqty-dao/faucet/eqty-faucet
+          test -f "$(brew --prefix eqty-faucet)/share/doc/eqty-faucet/SOURCE.txt"
+          echo "EQTY_FAUCET_TEST_BINARY=$(brew --prefix eqty-faucet)/bin/eqty-faucet" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ScoopInstaller/Scoop
+          ref: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f
+          path: scoop-root/apps/scoop/current
+      - if: runner.os == 'Windows'
+        name: Install and update through the public Scoop bucket
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'eqty-scoop-config'
+          New-Item -ItemType Directory -Force -Path "$env:SCOOP/shims", "$env:SCOOP/cache", "$env:SCOOP/buckets", "$env:SCOOP/persist" | Out-Null
+          $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
+          & $scoop bucket add eqty https://github.com/eqty-dao/faucet.git
+          if ($LASTEXITCODE) { throw 'Scoop bucket add failed' }
+          & $scoop install --no-update-scoop eqty/eqty-faucet
+          if ($LASTEXITCODE) { throw 'Scoop installation failed' }
+          & $scoop update --no-update-scoop eqty-faucet
+          if ($LASTEXITCODE) { throw 'Scoop update failed' }
+          $binary = Join-Path $env:SCOOP 'apps/eqty-faucet/current/eqty-faucet.exe'
+          & $binary --version
+          if ($LASTEXITCODE) { throw 'Installed Scoop binary failed' }
+          if (!(Test-Path "$env:SCOOP/apps/eqty-faucet/current/SOURCE.txt")) { throw 'Missing corresponding-source notice' }
+          "EQTY_FAUCET_TEST_BINARY=$binary" >> $env:GITHUB_ENV
+      - name: Exercise the publicly installed binary
+        working-directory: source
+        run: cargo test --offline --locked -p eqty-faucet --test headless

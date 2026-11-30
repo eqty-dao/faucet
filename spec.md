@@ -138,7 +138,7 @@ No web claim flow or browser mining. Serve the page and API at the agreed domain
 
 [EQFAUCET-7](http://localhost:3456/tasks/107) owns client distribution, separate from CLI behavior and public service deployment. Keep the service, client, native PoW integration, release workflows, Homebrew formulae and Scoop manifests in this monorepo.
 
-- Build and test the client on native Linux, macOS and Windows GitHub Actions runners. Windows starts with `x86_64-pc-windows-msvc`, using a Windows runner such as `windows-2025`, including the native PoW build, solver/verifier compatibility tests and CLI tests. Windows ARM64 is deferred.
+- Build and test the client on native Linux, macOS and Windows GitHub Actions runners. Ubuntu PPA support is amd64 only; macOS supports ARM64 and Intel (confirmed 2026-11-30). Windows starts with `x86_64-pc-windows-msvc`, using a Windows runner such as `windows-2025`, including the native PoW build, solver/verifier compatibility tests and CLI tests. Windows ARM64 is deferred.
 - Publish versioned client archives, checksums, required license files and build provenance through GitHub Releases. Verify the packaged artifacts and tie each channel to the same tested source revision.
 - Use an EQTY Homebrew tap for macOS, a Launchpad PPA for Ubuntu, and an EQTY Scoop bucket for Windows. Keep formulae/manifests in the monorepo and update artifact URLs/checksums from the release. Launchpad builds Ubuntu binary packages from signed source uploads.
 - Publish the reusable Rust client library and required public dependency crates on crates.io. Document source-build prerequisites for Cargo users.
