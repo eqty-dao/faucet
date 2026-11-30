@@ -1,0 +1,203 @@
+use crate::{Error, Result, Service};
+use axum::{
+    Router,
+    body::Bytes,
+    extract::{ConnectInfo, DefaultBodyLimit, State, rejection::BytesRejection},
+    http::{HeaderMap, Method, StatusCode, Uri},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+};
+use eqty_faucet_protocol::*;
+use std::{
+    collections::HashMap,
+    net::{IpAddr, SocketAddr},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+use tokio::sync::Semaphore;
+use uuid::Uuid;
+
+#[derive(Clone)]
+struct StateData {
+    service: Service,
+    requests: Arc<Semaphore>,
+    sources: Arc<Mutex<HashMap<IpAddr, (Instant, u32)>>>,
+}
+
+pub fn router(service: Service) -> Router {
+    let state = StateData {
+        service,
+        requests: Arc::new(Semaphore::new(128)),
+        sources: Arc::default(),
+    };
+    Router::new()
+        .fallback(handle)
+        .layer(DefaultBodyLimit::max(8192))
+        .layer(middleware::from_fn_with_state(state.clone(), admit))
+        .with_state(state)
+}
+
+async fn admit(
+    State(state): State<StateData>,
+    request: axum::extract::Request,
+    next: Next,
+) -> Response {
+    if request.uri().path() == "/api/v1/health/live" {
+        return axum::Json(Health {
+            status: "live".into(),
+        })
+        .into_response();
+    }
+    let Ok(_permit) = state.requests.clone().try_acquire_owned() else {
+        return Error::new(ErrorCode::Overloaded).into_response();
+    };
+    // Source heuristics are bounded and supplementary. Never trust forwarded IP headers.
+    let peer = request
+        .extensions()
+        .get::<ConnectInfo<crate::listener::Peer>>()
+        .map(|v| v.0.0)
+        .or_else(|| {
+            request
+                .extensions()
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|v| v.0)
+        });
+    if let Some(peer) = peer {
+        let now = Instant::now();
+        let Ok(mut sources) = state.sources.lock() else {
+            return Error::new(ErrorCode::Internal).into_response();
+        };
+        if sources.len() >= 4096 {
+            sources.retain(|_, (start, _)| now.duration_since(*start) < Duration::from_secs(60));
+            if sources.len() >= 4096 && !sources.contains_key(&peer.ip()) {
+                return Error::new(ErrorCode::Overloaded).into_response();
+            }
+        }
+        let entry = sources.entry(peer.ip()).or_insert((now, 0));
+        if now.duration_since(entry.0) >= Duration::from_secs(60) {
+            *entry = (now, 0);
+        }
+        if entry.1 >= 1200 {
+            return Error::new(ErrorCode::Overloaded).into_response();
+        }
+        entry.1 += 1;
+    }
+    let mut response = match tokio::time::timeout(Duration::from_secs(15), next.run(request)).await
+    {
+        Ok(response) => response,
+        Err(_) => Error::new(ErrorCode::Overloaded).into_response(),
+    };
+    response
+        .headers_mut()
+        .insert("Cache-Control", "no-store".parse().unwrap());
+    response
+}
+
+fn json(value: impl serde::Serialize) -> Response {
+    axum::Json(value).into_response()
+}
+
+fn parse<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T> {
+    serde_json::from_slice(body).map_err(|_| Error::new(ErrorCode::InvalidRequest))
+}
+
+fn token(headers: &HeaderMap) -> Result<&str> {
+    headers
+        .get("Authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .ok_or_else(|| Error::new(ErrorCode::UnauthorizedSession))
+}
+
+async fn handle(
+    State(state): State<StateData>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Response {
+    match dispatch(&state.service, method, uri, headers, body).await {
+        Ok(response) => response,
+        Err(error) => error.into_response(),
+    }
+}
+
+async fn dispatch(
+    service: &Service,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Response> {
+    let bytes = body.map_err(|rejection| {
+        let mut error = Error::new(ErrorCode::InvalidRequest);
+        error.status = rejection.status();
+        error
+    })?;
+    let Some(path) = uri.path().strip_prefix("/api/v1/") else {
+        return Err(Error::new(ErrorCode::UnsupportedVersion));
+    };
+    match (method.clone(), path) {
+        (Method::GET, "health/live") => {
+            return Ok(json(Health {
+                status: "live".into(),
+            }));
+        }
+        (Method::GET, "health/ready") => {
+            service
+                .ready()
+                .await
+                .map_err(|_| Error::new(ErrorCode::TreasuryUnavailable))?;
+            return Ok(json(Health {
+                status: "ready".into(),
+            }));
+        }
+        (Method::GET, "status") => {
+            let available = service.asset().await?.available;
+            return Ok(json(ServiceStatus {
+                protocol_version: API_VERSION,
+                available,
+                message: if available {
+                    "test EQTY issuance available"
+                } else {
+                    "issuance paused or capacity/treasury unavailable; existing credit is preserved"
+                }
+                .into(),
+            }));
+        }
+        (Method::GET, "assets") => return Ok(json(vec![service.asset().await?])),
+        (Method::POST, "sessions") => {
+            let created = service.create_session(parse(&bytes)?).await?;
+            return Ok((StatusCode::CREATED, axum::Json(created)).into_response());
+        }
+        _ => {}
+    }
+    let parts: Vec<_> = path.split('/').collect();
+    if parts.len() < 2 || parts[0] != "sessions" {
+        return Err(Error::new(ErrorCode::InvalidRequest));
+    }
+    let id: Uuid = parts[1]
+        .parse()
+        .map_err(|_| Error::new(ErrorCode::InvalidRequest))?;
+    let credential = token(&headers)?;
+    if parts.len() == 2 && method == Method::GET {
+        return Ok(json(service.session(id, credential).await?));
+    }
+    if parts.len() == 3 && method == Method::POST {
+        match parts[2] {
+            "challenges" => return Ok(json(service.challenge(id, credential).await?)),
+            "proofs" => return Ok(json(service.submit(id, credential, parse(&bytes)?).await?)),
+            "payouts" => {
+                service.authenticate_session(id, credential).await?;
+                let _: PayoutRequest = parse(&bytes)?;
+                return Err(Error::new(ErrorCode::TreasuryUnavailable));
+            }
+            _ => {}
+        }
+    }
+    if parts.len() == 4 && parts[2] == "payouts" && method == Method::GET {
+        service.authenticate_session(id, credential).await?;
+        return Err(Error::new(ErrorCode::TreasuryUnavailable));
+    }
+    Err(Error::new(ErrorCode::InvalidRequest))
+}

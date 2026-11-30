@@ -28,3 +28,26 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo run --release --locked -p eqty-faucet-pow --example benchmark
+
+  service-postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+        env:
+          POSTGRES_PASSWORD: faucet-ci-only
+          POSTGRES_DB: faucet_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d faucet_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      FAUCET_TEST_DATABASE_URL: postgres://postgres:faucet-ci-only@127.0.0.1:5432/faucet_test
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+      - name: Exercise transactions, limits and real service process restart
+        run: cargo test -p eqty-faucet-service --test persistence --locked -- --ignored

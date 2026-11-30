@@ -7,3 +7,24 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
+
+[dependencies]
+eqty-faucet-protocol.workspace = true
+eqty-faucet-pow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+axum = "0.8"
+tokio = { version = "1.0", features = ["rt-multi-thread", "macros", "time", "sync", "signal", "net", "io-util", "process"] }
+deadpool-postgres = "0.14.2"
+tokio-postgres = { version = "0.7", features = ["with-uuid-1", "with-serde_json-1"] }
+hmac = "0.12"
+getrandom = "0.4"
+
+[dev-dependencies]
+eqty-faucet-client.workspace = true
+tempfile = "3.0"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls-no-provider"] }
