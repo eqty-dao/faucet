@@ -2,6 +2,7 @@
 pub mod api;
 pub mod config;
 pub mod listener;
+pub mod metrics;
 mod payout_store;
 pub mod payouts;
 pub mod rpc;

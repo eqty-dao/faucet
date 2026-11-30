@@ -577,6 +577,7 @@ async fn day_budget_failure_rolls_back_hour_reservation_and_admission_is_global(
 
 struct Server {
     address: SocketAddr,
+    metrics_address: Option<SocketAddr>,
     child: tokio::process::Child,
     _policy: tempfile::TempDir,
     _stderr: tokio::io::BufReader<tokio::process::ChildStderr>,
@@ -606,6 +607,7 @@ impl Server {
             .env("FAUCET_CHALLENGE_KEY", hex::encode(KEY))
             .env("FAUCET_DATABASE_URL", &db.url)
             .env("FAUCET_LISTEN", address.to_string())
+            .env("FAUCET_METRICS_LISTEN", "127.0.0.1:0")
             .kill_on_drop(true)
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())
@@ -623,8 +625,26 @@ impl Server {
             .expect("service did not start")
             .parse()
             .unwrap();
+        let metrics_address =
+            if binary == std::path::Path::new(env!("CARGO_BIN_EXE_eqty-faucet-service")) {
+                line.clear();
+                tokio::time::timeout(Duration::from_secs(5), stderr.read_line(&mut line))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                Some(
+                    line.trim()
+                        .strip_prefix("Operator metrics listening on ")
+                        .expect("metrics startup missing")
+                        .parse()
+                        .unwrap(),
+                )
+            } else {
+                None
+            };
         Self {
             address,
+            metrics_address,
             child,
             _policy: directory,
             _stderr: stderr,
@@ -1102,6 +1122,37 @@ async fn actual_service_serves_canonical_skill_and_openapi_without_changing_api(
         );
         assert_eq!(response.text().await.unwrap(), expected);
     }
+    let metrics = http
+        .get(format!(
+            "http://{}/metrics",
+            server.metrics_address.unwrap()
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert!(metrics.status().is_success());
+    let telemetry = metrics.text().await.unwrap();
+    assert!(telemetry.contains("eqty_faucet_credit_liability_base_units 0"));
+    assert!(telemetry.contains("eqty_faucet_inventory_healthy 0"));
+    assert!(!telemetry.contains("session_id"));
+    assert!(
+        !http
+            .get(format!("{origin}/metrics"))
+            .send()
+            .await
+            .unwrap()
+            .status()
+            .is_success()
+    );
+    let build = http
+        .get(format!("{origin}/api/v1/build"))
+        .send()
+        .await
+        .unwrap()
+        .json::<serde_json::Value>()
+        .await
+        .unwrap();
+    assert_eq!(build["version"], env!("CARGO_PKG_VERSION"));
     let response = http
         .get(format!("{origin}/api/v1/status"))
         .send()

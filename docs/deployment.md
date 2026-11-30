@@ -1,0 +1,57 @@
+# Service delivery and deployment
+
+The Linux service is delivered separately from the native client archives, from the same monorepo revision. Version 0.1.2 is the candidate for the integrated release; existing immutable 0.1.1 releases remain unchanged. Publishing the candidate, selecting hosting and activating production issuance are separate launch gates.
+
+## Exact source and image
+
+`Service image` CI creates a clean corresponding-source archive using the existing release packager. It vendors all Cargo dependencies and retains their license/source inventory. `scripts/service-source.py` builds a two-file Docker context: the committed Dockerfile and that archive. The Dockerfile extracts only that archive, verifies its revision, and compiles offline with pinned Rust 1.97.1 and a digest-pinned Debian builder/runtime. Source files edited outside the archive cannot affect the executable.
+
+The runtime image contains the exact archive, `BUILD-INFO.json`, dependency inventory/notices, application license and both HashWX license texts under `/usr/share/eqty-faucet`. Users can rebuild/relink with modified HashWX. The process uses UID/GID 10001, needs no recipient key, and supports a read-only root filesystem. No operator credentials are build inputs.
+
+The workflow tests the actual image before pushing it to `ghcr.io/eqty-dao/faucet-service:sha-REVISION` on `main`, and attests the published digest. Pull requests build and test without registry publication. Deploy by immutable digest, verify the GitHub provenance and OCI revision, and compare `/api/v1/build` with that revision. The source archive is also retained as a CI artifact. Public readability of the published registry package must be verified before an unauthenticated production pull is claimed.
+
+Reproduce from a clean committed checkout:
+
+```sh
+python3 scripts/service-source.py --output /tmp/eqty-service-source
+```
+
+Read `service-source.json` for the exact context, revision, version and archive checksum. Build that context for `linux/amd64`, passing its revision as `SOURCE_REVISION`. The initial production target is Linux amd64. Native client builds still cover the separately documented platform matrix.
+
+`smoke-service-image.py` checks actual image readiness/source identity, a private metrics listener, authenticated persisted fixture credit, graceful SIGTERM and `pg_dump`/restore into a different database. It stops the original process before starting the restored process. Its temporary network, containers and database volume are uniquely named and removed. This is a controlled accounting fixture, not a live payment.
+
+## Host and configuration
+
+`deploy/compose.yaml` owns only the faucet application and its dedicated PostgreSQL volume on the existing Hub VPS. The shared HTTPS edge and both host routes belong to [eqty-dao/caddy](https://github.com/eqty-dao/caddy), with its own CI and Compose project. This application's CI never copies, restarts or reloads Caddy or the Hub.
+
+The HTTP application joins the pre-existing external `eqty-proxy` network as `eqty-faucet`; the database has no published port and an internal network. Only Caddy publishes ports 80/443. Compose bounds service/database CPU at 0.5/0.35 with 384 MiB memory each. The selected shared VPS has 2 CPUs and 8 GiB; verify actual load before increasing admission. The service's 9090 telemetry port is internal and never forwarded by the proxy.
+
+Supply operator-owned files beside the Compose file:
+
+- `policy.json`: explicit approved work/reward/admission policy; no fixture values in production.
+- `payout-policy.json`: verified chain/token/runtime/signer and explicit gas/payout policy.
+- `runtime.env`, mode 0600: dedicated `FAUCET_DATABASE_URL`, challenge key and HTTPS `FAUCET_RPC_URL`. Preserve the challenge key with database backups.
+- `secrets/postgres-password`, mode 0600: the dedicated database password matching the URL. Use no other application's database credentials.
+- `secrets/signer.key`, mode 0600 and owned by UID/GID 10001: dedicated funded Base Sepolia signer. The loader rejects symlinks, hard links and permissive modes.
+
+Set `FAUCET_IMAGE` to the verified digest in the Compose interpolation environment. The shared Caddy repository owns the fixed `faucet.eqty.me` route. Credentials must remain outside source control, build contexts, command arguments and logs. Back up encrypted signer/challenge/database secrets to the operator's verified backup key before launch. The operator funds ordinary test EQTY plus native gas; minting or another token is not a funding substitute.
+
+Startup applies checksum-verified migrations and starts with issuance paused. Configure DNS to the chosen host and verify TLS, root page, `/skill.md`, `/openapi.json`, live/ready health, build identity and actual advertised policy. Only after the recorded live payment, approved calibrated economics, backing and recovery checks pass should the operator invoke `resume-issuance`. Use the same image and environment for operator commands. See [payout operations](payouts.md).
+
+## Monitoring and logs
+
+`/api/v1/build` exposes package/protocol version and embedded source revision. Local builds without an explicit build revision say `unreleased`. The service also supports `--version` without database configuration.
+
+A separate listener, `FAUCET_METRICS_LISTEN`, defaults to `127.0.0.1:9090`; the container uses 0.0.0.0:9090 on its private network. `/metrics` serves Prometheus aggregate telemetry: current liabilities/reservations, finalized token/native inventory and age, issuance/payout pauses, critical fault, pending payout states, current issuance and native/payout budgets, process verification count and active verifiers. No session IDs, credentials, recipient list, RPC URLs or private keys appear there. Counters reset on process restart; PostgreSQL ledgers/budgets remain authoritative. Prometheus numeric samples may lose integer precision, so use the ledger/API's canonical strings for accounting.
+
+Alert on critical faults, persistent RPC/inventory staleness, unavailable database, low native/token backing, exhausted budgets, a growing reconciliation queue, verifier saturation, disk space and backup failures. Logs include structured newly credited work, generic SQLSTATE failures and bounded worker error messages; they never echo bearer headers, raw request bodies, remote RPC error text or keys. Docker rotates logs at 10 MiB with three files per container.
+
+SIGTERM and Ctrl-C drain the public server and stop the worker. Compose gives 30 seconds; uncertain transactions remain persisted and recover at the same nonce. A liveness response does not imply available treasury, and a pending hash does not imply a settled payout.
+
+## Backup, restore and rollback
+
+Take an operator-coordinated backup: pause issuance and new payout broadcasts, stop the service with SIGTERM, and dump the dedicated PostgreSQL database using the image's matching PostgreSQL 16 tools. Preserve the exact service digest, policies, signer, challenge key and database password as one encrypted recovery set. Keep the encryption recipient fingerprint verified and a copy outside the VPS. Do not store plaintext backup secrets in Git or a public CI artifact. The planned recovery boundary is the backup snapshot; accepted activity after a backup requires newer backups/WAL recovery or explicit audit reconciliation.
+
+Restore into a new empty dedicated database while all instances using this signer are stopped. Verify checksums, keys, immutable asset identity, balances, proof ledger, payout jobs, raw transaction/nonce history and budget reservations before resuming. Run exactly one active deployment against the restored accounting state. An earlier backup may not know transactions sent after its snapshot; unexpected nonce consumption must pause for investigation, not reset the nonce or release uncertain jobs. The image smoke test verifies authenticated credit through actual backup/restoration; final deployment acceptance additionally checks its real persisted state and payout recovery.
+
+For rollback, pause new work/broadcasts and retain the current database/keys. Use the previous verified image only if its migration support includes every applied schema version; an older binary correctly refuses an unknown migration. Never change applied migration checksums or erase history to make rollback start. If schema rollback is incompatible, keep issuance paused and deploy a reviewed forward fix. Restore an older backup only through the coordinated reconciliation procedure above.

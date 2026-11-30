@@ -1,0 +1,60 @@
+# Application-only deployment. eqty-dao/caddy owns the shared HTTPS edge.
+name: eqty-faucet
+services:
+  db:
+    image: postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: faucet
+      POSTGRES_USER: faucet
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [database]
+    mem_limit: 384m
+    cpus: 0.35
+    command: ['postgres', '-c', 'shared_buffers=64MB', '-c', 'max_connections=40', '-c', 'log_statement=none', '-c', 'log_min_error_statement=panic']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U faucet -d faucet']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+  service:
+    image: ${FAUCET_IMAGE:?set an immutable ghcr.io image digest}
+    restart: unless-stopped
+    env_file: runtime.env
+    environment:
+      FAUCET_POLICY_FILE: /config/policy.json
+      FAUCET_PAYOUT_POLICY_FILE: /config/payout-policy.json
+      FAUCET_SIGNER_KEY_FILE: /run/secrets/signer.key
+      FAUCET_LISTEN: 0.0.0.0:8080
+      FAUCET_METRICS_LISTEN: 0.0.0.0:9090
+    volumes:
+      - ./policy.json:/config/policy.json:ro
+      - ./payout-policy.json:/config/payout-policy.json:ro
+      - ./secrets/signer.key:/run/secrets/signer.key:ro
+    depends_on: {db: {condition: service_healthy}}
+    networks:
+      database: {}
+      proxy:
+        aliases: [eqty-faucet]
+    read_only: true
+    tmpfs: [/tmp:size=16m,mode=1777]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 96
+    stop_grace_period: 30s
+    logging: {driver: json-file, options: {max-size: 10m, max-file: '3'}}
+
+networks:
+  database: {internal: true}
+  proxy:
+    external: true
+    name: eqty-proxy
+volumes:
+  database: {}
+secrets:
+  postgres_password: {file: ./secrets/postgres-password}
