@@ -14,7 +14,7 @@ Windows release builds explicitly use Rust's supported `crt-static` target featu
 
 Release actions and Ubuntu build images are pinned by digest/commit. Tag runs attest source, binaries and channel metadata with GitHub's provenance action. Before publishing, the workflow verifies each archive's checksum, provenance signer workflow, source revision, tag and hosted-runner identity. It creates a draft release, checks uploaded filenames, then publishes. A partial failure leaves the release for explicit reconciliation; do not overwrite versioned assets or move a published tag. Pull-request rehearsals use GitHub's merge revision; inspect BUILD-INFO.json for the exact source identity.
 
-Configure a protected `client-release` GitHub environment and tag protections before the first public tag. The repository currently has no channel publishing secrets or variables configured. GitHub release uploads and provenance use the workflow's scoped `GITHUB_TOKEN`/OIDC, not a stored personal token.
+Configure a protected `client-release` GitHub environment and tag protections before the first public tag. GitHub publication does not require channel publishing secrets or variables. GitHub release uploads and provenance use the workflow's scoped `GITHUB_TOKEN`/OIDC, not a stored personal token.
 
 ## Homebrew and Scoop
 
@@ -44,9 +44,9 @@ Official references: [Homebrew taps](https://docs.brew.sh/Taps), [Homebrew tap m
 
 ## Ubuntu source packages
 
-The PPA source build supports Ubuntu 24.04 (`noble`) and 26.04 (`resolute`), amd64 and arm64. Both archives provide Rust/Cargo 1.97.1; this was verified through `apt-cache policy` in the pinned Ubuntu containers on 2026-11-29. The older [general Rust availability table](https://ubuntu.com/developers/docs/reference/availability/rust/) omits these recent backports; [the actual package index](https://packages.ubuntu.com/rustc) and container APT metadata confirm them.
+The PPA source build supports Ubuntu 24.04 (`noble`) and 26.04 (`resolute`), amd64 only. Both archives provide Rust/Cargo 1.97.1; this was verified through `apt-cache policy` in the pinned Ubuntu containers on 2026-11-29. The older [general Rust availability table](https://ubuntu.com/developers/docs/reference/availability/rust/) omits these recent backports; [the actual package index](https://packages.ubuntu.com/rustc) and container APT metadata confirm them.
 
-`packaging/debian/` contains the source packaging templates. Build rules call `/usr/bin/cargo-1.97` and `/usr/bin/rustc-1.97`, compile/test offline against the vendored tree, and include dependency notices with the installed binary. CI prepares unsigned fixture packages for both series/architectures, builds source and binaries, installs via APT, and runs the actual installed CLI against the HTTP fixture. Its `ci@example.invalid` maintainer is exclusively a test fixture, never a public upload identity.
+`packaging/debian/` contains the source packaging templates. Build rules call `/usr/bin/cargo-1.97` and `/usr/bin/rustc-1.97`, compile/test offline against the vendored tree, and include dependency notices with the installed binary. CI prepares unsigned fixture packages for both Ubuntu series, builds source and binaries, installs via APT, and runs the actual installed CLI against the HTTP fixture. Its `ci@example.invalid` maintainer is exclusively a test fixture, never a public upload identity.
 
 For publication, download and verify the release's exact source archive, then prepare each series with the actual registered maintainer:
 
@@ -62,9 +62,16 @@ After the owner/PPA, imported signing key, upload transport and Launchpad permis
 
 See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/user/how-to/packaging/build-deb-packages-in-launchpad/) for signing-key/account setup.
 
+## Published client preview
+
+Version `0.1.0` was published from source revision `6274131dfda72c3a15b5d0cf5d013d4a241e9a72`. [Release run 46368858188](https://github.com/eqty-dao/faucet/actions/runs/46368858188) passed all native, Ubuntu and package-manager rehearsal jobs and published the immutable archives and provenance. The protocol, PoW, client and CLI crates are available on crates.io at `0.1.0`.
+
+The committed Homebrew formula and Scoop manifest are exact copies of the release assets. The `Public client channels` workflow verifies that identity and the corresponding-source provenance, installs from the public repository/release URLs, runs the package manager's update command, and tests the installed executable against the local HTTP fixture. An update check at the initial version does not establish an upgrade between distinct released versions.
+
+The Ubuntu publisher is `arnolddaniels`, PPA `eqty-faucet`, signing fingerprint `9978542B2614034B6E6CA7E3C8C9D050397FF6A6`. Publisher email is `arnold@jasny.net`. Use `dput ppa:arnolddaniels/eqty-faucet PATH_TO_SOURCE.changes` after signing. The private key stays with the publisher; it is not uploaded to GitHub or a container. Public PPA builds and installation still need verification before advertising that channel.
+
 ## Remaining publication gates
 
-- Validate signed Debian source uploads for a confirmed Launchpad owner/PPA. Verify native amd64/arm64 Launchpad builds and actual PPA installation/upgrade.
-- Publish `eqty-faucet-protocol`, `eqty-faucet-pow`, `eqty-faucet-client`, then the `eqty-faucet` CLI crate in dependency order. All four names returned unregistered from crates.io on 2026-11-29; this does not reserve them. Registry authentication/trusted publishing and account ownership still need to be configured and verified. Dry-run dependency resolution requires already published dependencies; do not bypass it with altered manifests.
-- Publish the tested GitHub Release and commit its generated channel definitions; test Homebrew and Scoop installation and upgrades against the actual release URLs.
+- Validate signed Debian source uploads for a confirmed Launchpad owner/PPA. Verify native amd64 Launchpad builds and actual PPA installation/upgrade.
+- Verify public Homebrew and Scoop installation/update runs against the actual release URLs. A real version-to-version upgrade remains a follow-up until a subsequent client version exists.
 - Keep final live service receipt verification in EQFAUCET-6. Releasing a client does not prove a funded faucet exists.
