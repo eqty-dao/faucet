@@ -206,7 +206,7 @@ jobs:
             exit 1
           fi
           cat /tmp/missing-build-deps
-          grep -q 'Unmet build dependencies:.*ca-certificates' /tmp/missing-build-deps
+          grep -iq 'unmet build dependencies:.*ca-certificates' /tmp/missing-build-deps
           DEBIAN_FRONTEND=noninteractive apt-get build-dep -y --no-install-recommends ./
           dpkg-checkbuilddeps
           dpkg-buildpackage -S -us -uc
