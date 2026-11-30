@@ -12,11 +12,13 @@ import tempfile
 import release
 
 
-def prepare(source, output, series, maintainer):
+def prepare(source, output, series, maintainer, debian_revision=1, packaging_directory=None):
     if series not in {"noble", "resolute"}:
         raise ValueError("supported Ubuntu series are noble and resolute")
     if not re.fullmatch(r"[A-Za-z0-9 ._'-]+ <[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+>", maintainer):
         raise ValueError("provide the actual package maintainer as Name <email>")
+    if not isinstance(debian_revision, int) or debian_revision < 1:
+        raise ValueError("Debian revision must be a positive integer")
     info = release.source_info(source)
     version = info["version"]
     package_version = version.replace("-", "~", 1)
@@ -36,14 +38,16 @@ def prepare(source, output, series, maintainer):
     shutil.copy2(source, orig)
     debian = root / "debian"
     debian.mkdir()
-    templates = root / "packaging/debian"
+    # A packaging-only revision may use reviewed downstream templates while
+    # retaining the immutable upstream orig archive byte-for-byte.
+    templates = packaging_directory or root / "packaging/debian"
     (debian / "control").write_text((templates / "control.in").read_text().replace("@MAINTAINER@", maintainer), encoding="utf-8")
     shutil.copy2(templates / "rules", debian / "rules")
     (debian / "rules").chmod(0o755)
     (debian / "source").mkdir()
     shutil.copy2(templates / "source-format", debian / "source/format")
     (debian / "changelog").write_text(
-        f"eqty-faucet ({package_version}-1~{series}1) {series}; urgency=medium\n\n"
+        f"eqty-faucet ({package_version}-{debian_revision}~{series}1) {series}; urgency=medium\n\n"
         f"  * Build tested source revision {info['revision']} with vendored dependencies.\n\n"
         f" -- {maintainer}  {formatdate(info['epoch'], localtime=False)}\n", encoding="utf-8")
     (debian / "copyright").write_text(
@@ -88,12 +92,17 @@ def main():
     create.add_argument("--output", type=Path, required=True)
     create.add_argument("--series", choices=["noble", "resolute"], required=True)
     create.add_argument("--maintainer", required=True)
+    create.add_argument("--debian-revision", type=int, default=1)
+    create.add_argument("--packaging-directory", type=Path,
+                        help="explicit reviewed Debian templates for a packaging-only revision")
     inventory = sub.add_parser("notices")
     inventory.add_argument("--root", type=Path, required=True)
     inventory.add_argument("--output", type=Path, required=True)
     arguments = parser.parse_args()
     if arguments.command == "prepare":
-        prepare(arguments.source.resolve(), arguments.output.resolve(), arguments.series, arguments.maintainer)
+        prepare(arguments.source.resolve(), arguments.output.resolve(), arguments.series, arguments.maintainer,
+                arguments.debian_revision,
+                arguments.packaging_directory.resolve() if arguments.packaging_directory else None)
     else:
         notices(arguments.root.resolve(), arguments.output.resolve())
 
