@@ -60,6 +60,15 @@ Use the same process with `--series resolute` and a separate output directory. I
 
 After the owner/PPA, imported signing key, upload transport and Launchpad permissions are confirmed, sign the generated source changes with `debsign -kKEY_FINGERPRINT PATH_TO_SOURCE.changes`, then upload with `dput ppa:OWNER/ARCHIVE PATH_TO_SOURCE.changes`. These are manual authenticated publisher steps; no signing key is placed in a build archive. Inspect accepted signatures and both Launchpad build records, then verify APT installation/upgrade and `apt-get source eqty-faucet` from the actual PPA. Source retrieval requires the PPA's `deb-src` entry to be enabled. Do not advertise an uncreated PPA or treat local `.deb` installation as proof of PPA publication.
 
+After Launchpad publishes the package indexes, verify each series through native amd64 CI:
+
+```sh
+gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=noble
+gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=resolute
+```
+
+This reads the public archive key from Launchpad and requires its pinned fingerprint, installs through normal signed APT, runs the initial-version update check, retrieves the signed source package, compares its complete orig archive and source identity with the GitHub release, and tests the actual PPA-installed CLI against the local HTTP fixture. Unpublished indexes, unavailable packages or failed signature checks fail the job. It does not retry Launchpad builds or disable APT verification. The package version is pinned to the current client version and initial Debian revision for the selected series.
+
 See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/user/how-to/packaging/build-deb-packages-in-launchpad/) for signing-key/account setup.
 
 ## Published client preview

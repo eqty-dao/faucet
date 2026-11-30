@@ -43,6 +43,8 @@ struct TestState {
     accepted_proofs: usize,
     payout_creations: usize,
     challenge_requests: usize,
+    #[cfg(test)]
+    interrupt_after_proof: Option<tokio_util::sync::CancellationToken>,
 }
 
 pub struct TestService {
@@ -76,6 +78,8 @@ impl TestService {
             accepted_proofs: 0,
             payout_creations: 0,
             challenge_requests: 0,
+            #[cfg(test)]
+            interrupt_after_proof: None,
         }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("http://{}/api/v1", listener.local_addr().unwrap());
@@ -101,6 +105,11 @@ impl TestService {
 
     pub fn set_faults(&self, faults: Faults) {
         self.state.lock().unwrap().faults = faults;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn interrupt_after_next_proof(&self, token: tokio_util::sync::CancellationToken) {
+        self.state.lock().unwrap().interrupt_after_proof = Some(token);
     }
 
     pub fn set_difficulty(&self, difficulty: u64) {
@@ -298,6 +307,10 @@ async fn handle(
         };
         session.proofs.insert(key, response.clone());
         state.accepted_proofs += 1;
+        #[cfg(test)]
+        if let Some(token) = state.interrupt_after_proof.take() {
+            token.cancel();
+        }
         if state.faults.lost_proof_responses > 0 {
             state.faults.lost_proof_responses -= 1;
             return error(ErrorCode::Overloaded, StatusCode::SERVICE_UNAVAILABLE);

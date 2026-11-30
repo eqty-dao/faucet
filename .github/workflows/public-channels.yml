@@ -1,6 +1,15 @@
 name: Public client channels
 on:
   workflow_dispatch:
+    inputs:
+      channel:
+        type: choice
+        options: [native, ppa]
+        default: native
+      ubuntu_series:
+        type: choice
+        options: [noble, resolute]
+        default: resolute
   push:
     branches: [main]
     paths: ['Formula/**', 'bucket/**', '.github/workflows/public-channels.yml']
@@ -8,6 +17,7 @@ permissions:
   contents: read
 jobs:
   install:
+    if: inputs.channel != 'ppa'
     strategy:
       fail-fast: false
       matrix:
@@ -87,3 +97,84 @@ jobs:
       - name: Exercise the publicly installed binary
         working-directory: source
         run: cargo test --offline --locked -p eqty-faucet --test headless
+
+  ppa:
+    if: github.event_name == 'workflow_dispatch' && inputs.channel == 'ppa'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: ${{ inputs.ubuntu_series == 'noble' && 'ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b' || 'ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db' }}
+    env:
+      SERIES: ${{ inputs.ubuntu_series }}
+      ARCHIVE_FINGERPRINT: FCD72D1DCA92F280C4EF7D84A42AD1D85A19B679
+      RUSTC: /usr/bin/rustc-1.97
+      RUSTDOC: /usr/bin/rustdoc-1.97
+      EQTY_FAUCET_TEST_BINARY: /usr/bin/eqty-faucet
+    steps:
+      - name: Install verification tools from the Ubuntu archive
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates python3 curl gpg git
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: Pin the PPA archive signing key and repository
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, subprocess, urllib.request
+          api = 'https://api.launchpad.net/devel/~arnolddaniels/+archive/ubuntu/eqty-faucet'
+          with urllib.request.urlopen(api + '?ws.op=getSigningKeyData&ws.size=100', timeout=30) as response:
+              key = json.load(response)
+          assert isinstance(key, str) and key.startswith('-----BEGIN PGP PUBLIC KEY BLOCK-----'), 'PPA key is not available yet'
+          pathlib.Path('/tmp/ppa-key.asc').write_text(key)
+          info = subprocess.check_output(['gpg', '--batch', '--show-keys', '--with-colons', '/tmp/ppa-key.asc'], text=True)
+          fingerprint = next(line.split(':')[9] for line in info.splitlines() if line.startswith('fpr:'))
+          assert fingerprint == os.environ['ARCHIVE_FINGERPRINT'], 'Unexpected PPA archive signing key'
+          subprocess.run(['gpg', '--batch', '--dearmor', '--output', '/usr/share/keyrings/eqty-faucet.gpg', '/tmp/ppa-key.asc'], check=True)
+          pathlib.Path('/etc/apt/sources.list.d/eqty-faucet.sources').write_text(
+              'Types: deb deb-src\n'
+              'URIs: https://ppa.launchpadcontent.net/arnolddaniels/eqty-faucet/ubuntu\n'
+              'Suites: ' + os.environ['SERIES'] + '\n'
+              'Components: main\nArchitectures: amd64\n'
+              'Signed-By: /usr/share/keyrings/eqty-faucet.gpg\n')
+          version = json.loads(pathlib.Path('bucket/eqty-faucet.json').read_text())['version']
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('CLIENT_VERSION=' + version + '\n')
+              output.write('PACKAGE_VERSION=' + version + '-1~' + os.environ['SERIES'] + '1\n')
+          PY
+      - name: Install and update the actual PPA package
+        run: |
+          apt-get update -o APT::Update::Error-Mode=any
+          apt-get -o 'Dpkg::Options::=--path-include=/usr/share/doc/eqty-faucet/*' install -y "eqty-faucet=$PACKAGE_VERSION"
+          apt-get install -y --only-upgrade "eqty-faucet=$PACKAGE_VERSION"
+          test "$(dpkg-query -W -f='${Version}' eqty-faucet)" = "$PACKAGE_VERSION"
+          test "$(eqty-faucet --version)" = "eqty-faucet $CLIENT_VERSION"
+          test -f /usr/share/doc/eqty-faucet/SOURCE.txt
+          test -f /usr/share/doc/eqty-faucet/licenses/HashWX-LICENSE
+      - name: Retrieve the signed PPA source and compare release identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir ppa-source
+          cd ppa-source
+          apt-get source "eqty-faucet=$PACKAGE_VERSION"
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, urllib.request
+          url = 'https://api.github.com/repos/eqty-dao/faucet/releases/tags/v' + os.environ['CLIENT_VERSION']
+          request = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN']})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              release = json.load(response)
+          metadata_url = next(asset['browser_download_url'] for asset in release['assets'] if asset['name'] == 'release.json')
+          with urllib.request.urlopen(metadata_url, timeout=30) as response:
+              metadata = json.load(response)
+          orig = pathlib.Path('eqty-faucet_' + os.environ['CLIENT_VERSION'] + '.orig.tar.gz')
+          assert hashlib.sha256(orig.read_bytes()).hexdigest() == metadata['source_sha256'], 'PPA source differs from the tested release'
+          source = pathlib.Path('eqty-faucet-' + os.environ['CLIENT_VERSION'])
+          identity = json.loads((source / 'BUILD-INFO.json').read_text())
+          assert identity['revision'] == metadata['revision']
+          installed = json.loads(pathlib.Path('/usr/share/doc/eqty-faucet/BUILD-INFO.json').read_text())
+          assert installed['revision'] == metadata['revision'], 'Installed binary identifies different source'
+          PY
+      - name: Exercise the installed CLI against the local HTTP fixture
+        run: |
+          DEBIAN_FRONTEND=noninteractive apt-get build-dep -y "eqty-faucet=$PACKAGE_VERSION"
+          cd "ppa-source/eqty-faucet-$CLIENT_VERSION"
+          /usr/bin/cargo-1.97 test --offline --locked -p eqty-faucet --test headless
