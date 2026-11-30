@@ -40,6 +40,8 @@ Both definitions download immutable versioned native archives and check their SH
 
 The workflow also installs generated formula/bucket test copies on native macOS and Windows runners. These copies retain the archive checksums and serve the actual tested archive over loopback. Homebrew and a pinned Scoop source checkout perform normal installation; the installed executable then runs the CLI HTTP integration tests. This verifies package-manager behavior before publication, while actual GitHub release URLs and public-channel upgrades remain separate live gates.
 
+After publishing the next release and committing its generated metadata, run `gh workflow run public-channels.yml --field channel=upgrade`. On native macOS ARM64/Intel and Windows, this selects the immutable public metadata for `0.1.0`, installs that actual release, returns the tap/bucket to current `main` and performs the package manager's normal upgrade. It checks both executable versions and runs the opt-in integration test that mines with the old executable, resumes the same private state with the new executable, earns additional credit and requests one simulated payout. Old installed executables are retained for this check; production mining is never started. Do not run this mode before the newer immutable assets and current metadata exist.
+
 Official references: [Homebrew taps](https://docs.brew.sh/Taps), [Homebrew tap maintenance](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap), [Scoop buckets](https://github.com/ScoopInstaller/Scoop/wiki/Buckets/), [GitHub attestation verification](https://cli.github.com/manual/gh_attestation_verify).
 
 ## Ubuntu source packages
@@ -82,5 +84,5 @@ The Ubuntu publisher is `arnolddaniels`, PPA `eqty-faucet`, signing fingerprint 
 ## Remaining publication gates
 
 - Validate signed Debian source uploads for a confirmed Launchpad owner/PPA. Verify native amd64 Launchpad builds and actual PPA installation/upgrade.
-- Verify public Homebrew and Scoop installation/update runs against the actual release URLs. A real version-to-version upgrade remains a follow-up until a subsequent client version exists.
+- Verify public Homebrew and Scoop installation/update runs against the actual release URLs, including the explicit upgrade job after the `0.1.1` patch release is published. An initial-version no-op update does not establish version-to-version behavior.
 - Keep final live service receipt verification in EQFAUCET-6. Releasing a client does not prove a funded faucet exists.

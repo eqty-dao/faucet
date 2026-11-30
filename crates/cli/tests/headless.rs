@@ -1,17 +1,22 @@
 use eqty_faucet_client::test_support::{Faults, TestService};
 use serde_json::Value;
 use std::{
+    ffi::OsString,
     path::Path,
     process::{Command, Output},
 };
 
 async fn cli(endpoint: &str, state: &Path, arguments: &[&str]) -> Output {
+    let binary = std::env::var_os("EQTY_FAUCET_TEST_BINARY")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_eqty-faucet").into());
+    cli_binary(binary, endpoint, state, arguments).await
+}
+
+async fn cli_binary(binary: OsString, endpoint: &str, state: &Path, arguments: &[&str]) -> Output {
     let endpoint = endpoint.to_owned();
     let state = state.join("private-state");
     let arguments: Vec<_> = arguments.iter().map(|v| v.to_string()).collect();
     tokio::task::spawn_blocking(move || {
-        let binary = std::env::var_os("EQTY_FAUCET_TEST_BINARY")
-            .unwrap_or_else(|| env!("CARGO_BIN_EXE_eqty-faucet").into());
         Command::new(binary)
             .args(["--json", "--endpoint", &endpoint, "--state-dir"])
             .arg(state)
@@ -21,6 +26,50 @@ async fn cli(endpoint: &str, state: &Path, arguments: &[&str]) -> Output {
     })
     .await
     .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "requires previous and current client binaries; run through public-channel upgrade CI"]
+async fn released_client_upgrade_preserves_private_state_and_credit() {
+    let old = std::env::var_os("EQTY_FAUCET_OLD_BINARY").expect("set the previous release binary");
+    let new = std::env::var_os("EQTY_FAUCET_TEST_BINARY").expect("set the current release binary");
+    for (binary, expected) in [(&old, "0.1.0"), (&new, env!("CARGO_PKG_VERSION"))] {
+        let output = Command::new(binary).arg("--version").output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap().trim(),
+            format!("eqty-faucet {expected}")
+        );
+    }
+    assert_ne!(env!("CARGO_PKG_VERSION"), "0.1.0");
+    let service = TestService::start(false, Faults::default()).await;
+    let state = tempfile::tempdir().unwrap();
+    let arguments = [
+        "mine",
+        "--address",
+        "0x0505050505050505050505050505050505050505",
+        "--threads",
+        "1",
+        "--until",
+        "0.000003",
+        "--duration",
+        "10s",
+    ];
+    let earned = events(&cli_binary(old, &service.endpoint, state.path(), &arguments).await);
+    assert_eq!(earned.last().unwrap()["summary"]["earned_this_run"], "3");
+    let status =
+        events(&cli_binary(new.clone(), &service.endpoint, state.path(), &["status"]).await);
+    assert_eq!(status[0]["status"]["balance"]["available"], "3");
+    let mut arguments = arguments;
+    arguments[6] = "0.000002";
+    let earned =
+        events(&cli_binary(new.clone(), &service.endpoint, state.path(), &arguments).await);
+    assert_eq!(earned.last().unwrap()["summary"]["earned_this_run"], "2");
+    let payout = events(&cli_binary(new, &service.endpoint, state.path(), &["payout"]).await);
+    assert_eq!(payout[0]["payout"]["state"], "confirmed");
+    assert_eq!(payout[0]["payout"]["amount"], "5");
+    assert_eq!(service.counts().0, 5);
+    assert_eq!(service.counts().1, 1);
 }
 
 fn events(output: &Output) -> Vec<Value> {
