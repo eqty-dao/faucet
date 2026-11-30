@@ -1,0 +1,19 @@
+Source: eqty-faucet
+Section: devel
+Priority: optional
+Maintainer: @MAINTAINER@
+Build-Depends: debhelper-compat (= 13), rustc-1.97 (>= 1.97.1), cargo-1.97 (>= 1.97.1), gcc, libc6-dev, python3 (>= 3.12)
+Standards-Version: 4.7.2
+Rules-Requires-Root: no
+Homepage: https://github.com/eqty-dao/faucet
+Vcs-Git: https://github.com/eqty-dao/faucet.git
+Vcs-Browser: https://github.com/eqty-dao/faucet
+
+Package: eqty-faucet
+Architecture: amd64 arm64
+Depends: ca-certificates, ${shlibs:Depends}, ${misc:Depends}
+Description: headless CPU proof-of-work client for the test-EQTY faucet
+ Earn small test-EQTY ERC-20 credits through explicit foreground CPU work.
+ Designed for people and AI agents, without a browser, captcha or recipient
+ private key. Test EQTY does not provide native gas. Work starts only when
+ the user explicitly invokes mine with a recipient and bounded options.

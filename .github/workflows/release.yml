@@ -1,0 +1,439 @@
+name: Client packages
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+      - id: identity
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/') }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, subprocess, tomllib
+          version = tomllib.loads(pathlib.Path('Cargo.toml').read_text())['workspace']['package']['version']
+          if os.environ['IS_TAG'] == 'true':
+              assert os.environ['RELEASE_TAG'] == 'v' + version, 'tag and source versions differ'
+              subprocess.run(['git', 'merge-base', '--is-ancestor', 'HEAD', 'origin/main'], check=True)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write('version=' + version + '\n')
+          PY
+      - run: python -m unittest discover -s scripts -v
+      - run: cargo package --locked -p eqty-faucet-protocol
+      - run: python scripts/release.py source --output dist
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/*-source.tar.gz
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: source
+          path: dist/*-source.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  native:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            exe: ''
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            exe: ''
+          - os: macos-15
+            target: aarch64-apple-darwin
+            exe: ''
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            exe: ''
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            exe: '.exe'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+          components: rustfmt, clippy
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: inputs
+      - name: Extract exact corresponding source
+        run: |
+          python - <<'PY'
+          import pathlib, tarfile
+          archive = next(pathlib.Path('inputs').glob('*-source.tar.gz'))
+          with tarfile.open(archive) as bundle:
+              bundle.extractall('work', filter='data')
+          next(pathlib.Path('work').iterdir()).rename('source')
+          PY
+      - run: cargo fmt --all -- --check
+        working-directory: source
+      - run: cargo clippy --workspace --all-targets --target ${{ matrix.target }} --offline --locked -- -D warnings
+        working-directory: source
+      - run: cargo test --workspace --target ${{ matrix.target }} --offline --locked
+        working-directory: source
+      - run: cargo build --release --target ${{ matrix.target }} --offline --locked -p eqty-faucet
+        working-directory: source
+      - name: Package tested native executable
+        working-directory: source
+        run: python scripts/release.py binary --executable target/${{ matrix.target }}/release/eqty-faucet${{ matrix.exe }} --source ../inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --target ${{ matrix.target }} --output ../packages
+      - if: runner.os == 'Windows'
+        name: Require a self-contained Windows C runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $dumpbin = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find 'VC/Tools/MSVC/**/bin/Hostx64/x64/dumpbin.exe' | Select-Object -First 1
+          if (!$dumpbin) { throw 'MSVC dumpbin was not found' }
+          $imports = & $dumpbin /DEPENDENTS source/target/${{ matrix.target }}/release/eqty-faucet.exe
+          if ($LASTEXITCODE) { throw 'Could not inspect Windows imports' }
+          $imports | Write-Output
+          if ($imports -match '(?i)(vcruntime|msvcp|ucrtbase|api-ms-win-crt)') {
+            throw 'Release binary unexpectedly requires a separately installed C runtime'
+          }
+      - name: Extract and select packaged executable
+        env:
+          EXECUTABLE_SUFFIX: ${{ matrix.exe }}
+        run: |
+          python - <<'PY'
+          import os, pathlib, tarfile, zipfile
+          archive = next(pathlib.Path('packages').iterdir())
+          if archive.suffix == '.zip':
+              with zipfile.ZipFile(archive) as bundle:
+                  bundle.extractall('installed')
+          else:
+              with tarfile.open(archive) as bundle:
+                  bundle.extractall('installed', filter='data')
+          binary = pathlib.Path('installed', 'eqty-faucet' + os.environ['EXECUTABLE_SUFFIX']).resolve()
+          with open(os.environ['GITHUB_ENV'], 'a') as output:
+              output.write('EQTY_FAUCET_TEST_BINARY=' + str(binary) + '\n')
+          PY
+      - name: Exercise actual packaged CLI against local HTTP fixture
+        working-directory: source
+        run: cargo test --target ${{ matrix.target }} --offline --locked -p eqty-faucet --test headless
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: packages/*
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: binary-${{ matrix.target }}
+          path: packages/*
+          if-no-files-found: error
+          compression-level: 0
+
+  debian:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        series: [noble, resolute]
+        include:
+          - series: noble
+            image: ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+          - series: resolute
+            image: ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    timeout-minutes: 30
+    steps:
+      - name: Install build dependencies from the Ubuntu archive
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates git python3 debhelper build-essential rustc-1.97 cargo-1.97
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: inputs
+      - name: Prepare unsigned CI source package
+        env:
+          SERIES: ${{ matrix.series }}
+        run: python3 scripts/debian-source.py prepare --source inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --output debian-build --series "$SERIES" --maintainer 'EQTY CI <ci@example.invalid>'
+      - name: Build source and binary packages offline
+        run: |
+          cd debian-build/eqty-faucet-*
+          dpkg-buildpackage -S -us -uc
+          dpkg-buildpackage -b -us -uc
+      - name: Install the actual package through APT
+        # Minimal Ubuntu container images strip documentation by default. Retain
+        # this package's notices so installation checks model a normal desktop.
+        run: apt-get -o 'Dpkg::Options::=--path-include=/usr/share/doc/eqty-faucet/*' install -y ./debian-build/eqty-faucet_*_*.deb
+      - name: Exercise the installed binary against the HTTP fixture
+        env:
+          EQTY_FAUCET_TEST_BINARY: /usr/bin/eqty-faucet
+          RUSTC: /usr/bin/rustc-1.97
+          CARGO_NET_OFFLINE: 'true'
+        run: |
+          cd debian-build/eqty-faucet-*
+          /usr/bin/cargo-1.97 test --offline --locked -p eqty-faucet --test headless
+          test -f /usr/share/doc/eqty-faucet/SOURCE.txt
+          test -f /usr/share/doc/eqty-faucet/licenses/HashWX-LICENSE
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: debian-${{ matrix.series }}-${{ matrix.runner }}
+          path: |
+            debian-build/*.deb
+            debian-build/*.dsc
+            debian-build/*.debian.tar.xz
+            debian-build/*.changes
+            debian-build/*.buildinfo
+          if-no-files-found: error
+
+  channels:
+    needs: [source, native]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: artifacts
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: binary-*
+          path: artifacts
+          merge-multiple: true
+      - name: Reject mixed revisions and generate channel metadata
+        run: python scripts/release.py manifests --artifacts artifacts --output channels
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: channels
+          path: channels/
+          if-no-files-found: error
+
+  package-managers:
+    needs: [source, native, channels]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+      SCOOP: ${{ github.workspace }}/scoop-root
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: 1.97.1
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: inputs
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: binary-${{ matrix.target }}
+          path: native
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: channels
+          path: channels
+      - name: Extract fixture source
+        run: |
+          python - <<'PY'
+          import pathlib, tarfile
+          archive = next(pathlib.Path('inputs').glob('*-source.tar.gz'))
+          with tarfile.open(archive) as bundle:
+              bundle.extractall('work', filter='data')
+          next(pathlib.Path('work').iterdir()).rename('source')
+          PY
+      - if: runner.os == 'macOS'
+        name: Install from the generated Homebrew formula
+        run: |
+          python scripts/package_fixture.py --artifacts native --channels channels --repository "$RUNNER_TEMP/eqty-package-fixture" --ready "$RUNNER_TEMP/package-ready.json" >"$RUNNER_TEMP/package-http.log" 2>&1 &
+          echo "PACKAGE_HTTP_PID=$!" >> "$GITHUB_ENV"
+          for i in {1..30}; do
+            if test -f "$RUNNER_TEMP/package-ready.json"; then break; fi
+            if ! kill -0 "$!" 2>/dev/null; then cat "$RUNNER_TEMP/package-http.log"; exit 1; fi
+            sleep 1
+          done
+          if ! test -f "$RUNNER_TEMP/package-ready.json"; then cat "$RUNNER_TEMP/package-http.log"; exit 1; fi
+          brew tap eqty-dao/faucet "$RUNNER_TEMP/eqty-package-fixture"
+          brew install eqty-dao/faucet/eqty-faucet
+          brew test eqty-dao/faucet/eqty-faucet
+          test -f "$(brew --prefix eqty-faucet)/share/doc/eqty-faucet/SOURCE.txt"
+          echo "EQTY_FAUCET_TEST_BINARY=$(brew --prefix eqty-faucet)/bin/eqty-faucet" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ScoopInstaller/Scoop
+          ref: e6aa3b366bdee8ed138c1e0f7b85192ebdd35d0f
+          path: scoop-root/apps/scoop/current
+      - if: runner.os == 'Windows'
+        name: Install from the generated Scoop bucket
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:XDG_CONFIG_HOME = Join-Path $env:RUNNER_TEMP 'eqty-scoop-config'
+          New-Item -ItemType Directory -Force -Path "$env:SCOOP/shims", "$env:SCOOP/cache", "$env:SCOOP/buckets", "$env:SCOOP/persist" | Out-Null
+          $repository = Join-Path $env:RUNNER_TEMP 'eqty-package-fixture'
+          $ready = Join-Path $env:RUNNER_TEMP 'package-ready.json'
+          $server = Start-Process python -ArgumentList @('scripts/package_fixture.py', '--artifacts', 'native', '--channels', 'channels', '--repository', "`"$repository`"", '--ready', "`"$ready`"") -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/package-http.log" -RedirectStandardError "$env:RUNNER_TEMP/package-http-error.log"
+          "PACKAGE_HTTP_PID=$($server.Id)" >> $env:GITHUB_ENV
+          for ($i = 0; $i -lt 30 -and !(Test-Path $ready); $i++) {
+            if ($server.HasExited) {
+              Get-Content "$env:RUNNER_TEMP/package-http-error.log"
+              throw 'Package fixture failed to start'
+            }
+            Start-Sleep -Seconds 1
+          }
+          if (!(Test-Path $ready)) { throw 'Package fixture did not become ready' }
+          $scoop = Join-Path $env:SCOOP 'apps/scoop/current/bin/scoop.ps1'
+          $repositoryUrl = ([System.Uri]$repository).AbsoluteUri
+          & $scoop bucket add eqty $repositoryUrl
+          if ($LASTEXITCODE) { throw 'Scoop bucket add failed' }
+          & $scoop install --no-update-scoop eqty/eqty-faucet
+          if ($LASTEXITCODE) { throw 'Scoop installation failed' }
+          $binary = Join-Path $env:SCOOP 'apps/eqty-faucet/current/eqty-faucet.exe'
+          & $binary --version
+          if ($LASTEXITCODE) { throw 'Installed Scoop binary failed' }
+          if (!(Test-Path "$env:SCOOP/apps/eqty-faucet/current/SOURCE.txt")) { throw 'Missing corresponding-source notice' }
+          "EQTY_FAUCET_TEST_BINARY=$binary" >> $env:GITHUB_ENV
+      - name: Exercise the package-manager installed binary
+        working-directory: source
+        run: |
+          python -c 'import os,pathlib; assert pathlib.Path(os.environ["EQTY_FAUCET_TEST_BINARY"]).is_file()'
+          cargo test --offline --locked -p eqty-faucet --test headless
+      - if: always() && runner.os == 'macOS'
+        run: |
+          brew uninstall eqty-dao/faucet/eqty-faucet || true
+          brew untap eqty-dao/faucet || true
+          if test -n "${PACKAGE_HTTP_PID:-}"; then kill "$PACKAGE_HTTP_PID" || true; fi
+      - if: always() && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:PACKAGE_HTTP_PID) { Stop-Process -Id $env:PACKAGE_HTTP_PID -ErrorAction SilentlyContinue }
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [source, native, debian, channels, package-managers]
+    environment: client-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: source
+          path: artifacts
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          pattern: binary-*
+          path: artifacts
+          merge-multiple: true
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: channels
+          path: artifacts
+      - name: Attest channel metadata
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            artifacts/release.json
+            artifacts/SHA256SUMS
+            artifacts/Formula/*
+            artifacts/bucket/*
+      - name: Publish only the tested artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess
+          artifacts = pathlib.Path('artifacts')
+          metadata = json.loads((artifacts / 'release.json').read_text())
+          tag = os.environ['RELEASE_TAG']
+          assert tag == 'v' + metadata['version']
+          assert metadata['revision'] == os.environ['GITHUB_SHA']
+          for line in (artifacts / 'SHA256SUMS').read_text().splitlines():
+              expected, name = line.split('  ')
+              import hashlib
+              assert hashlib.sha256((artifacts / name).read_bytes()).hexdigest() == expected
+              subprocess.run(['gh', 'attestation', 'verify', str(artifacts / name),
+                  '--repo', os.environ['GH_REPO'],
+                  '--signer-workflow', os.environ['GH_REPO'] + '/.github/workflows/release.yml',
+                  '--source-digest', metadata['revision'],
+                  '--source-ref', 'refs/tags/' + tag,
+                  '--deny-self-hosted-runners'], check=True)
+          assets = [str(path) for path in sorted(artifacts.rglob('*')) if path.is_file()]
+          args = ['gh', 'release', 'create', tag, '--verify-tag', '--draft', '--title', 'EQTY Faucet ' + tag, '--notes-file', 'RELEASE_NOTES.md']
+          if '-' in metadata['version']:
+              args.append('--prerelease')
+          subprocess.run(args + assets, check=True)
+          release = json.loads(subprocess.check_output(['gh', 'release', 'view', tag, '--json', 'assets']))
+          assert {a['name'] for a in release['assets']} == {pathlib.Path(p).name for p in assets}
+          subprocess.run(['gh', 'release', 'edit', tag, '--draft=false'], check=True)
+          PY

@@ -1,0 +1,37 @@
+#!/usr/bin/make -f
+export RUSTC = /usr/bin/rustc-1.97
+export RUSTDOC = /usr/bin/rustdoc-1.97
+export CARGO_HOME = $(CURDIR)/.cargo-home
+export CARGO_NET_OFFLINE = true
+export CARGO_BUILD_JOBS = 2
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	/usr/bin/rustc-1.97 --version
+	/usr/bin/cargo-1.97 --version
+
+override_dh_auto_build:
+	/usr/bin/cargo-1.97 build --offline --locked --release -p eqty-faucet
+	/usr/bin/python3 scripts/debian-source.py notices --root . --output debian/eqty-faucet-notices
+
+override_dh_auto_test:
+	/usr/bin/cargo-1.97 test --offline --locked --workspace
+
+override_dh_auto_install:
+	install -D -m755 target/release/eqty-faucet debian/eqty-faucet/usr/bin/eqty-faucet
+	mkdir -p debian/eqty-faucet/usr/share/doc/eqty-faucet
+	cp -r debian/eqty-faucet-notices/* debian/eqty-faucet/usr/share/doc/eqty-faucet/
+
+override_dh_auto_clean:
+	rm -rf target .cargo-home debian/eqty-faucet-notices
+
+override_dh_clean:
+	# Cargo authenticates these original upstream files through vendor checksums.
+	# Debhelper's default *.orig cleanup must not delete Cargo.toml.orig.
+	dh_clean -Xvendor/
+
+override_dh_compress:
+	# Keep machine-readable metadata and third-party notices directly accessible.
+	dh_compress -Xlicenses/ -X.json -X.txt -X.md
