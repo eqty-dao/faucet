@@ -50,6 +50,8 @@ jobs:
           python - <<'PY'
           import hashlib, json, os, pathlib, subprocess, tarfile
           version = json.loads(pathlib.Path('bucket/eqty-faucet.json').read_text())['version']
+          if os.environ['UPGRADE'] == 'true':
+              assert version != os.environ['PREVIOUS_VERSION'], 'Publish a newer release and its metadata before running upgrade verification'
           subprocess.run(['gh', 'release', 'download', 'v' + version, '--repo', 'eqty-dao/faucet', '--dir', 'inputs', '--pattern', '*source.tar.gz', '--pattern', 'release.json', '--pattern', 'eqty-faucet.rb', '--pattern', 'eqty-faucet.json'], check=True)
           for local, asset in [('Formula/eqty-faucet.rb', 'eqty-faucet.rb'), ('bucket/eqty-faucet.json', 'eqty-faucet.json')]:
               assert pathlib.Path(local).read_bytes() == pathlib.Path('inputs', asset).read_bytes(), 'Channel metadata differs from the release'
