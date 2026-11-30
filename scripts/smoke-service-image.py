@@ -19,6 +19,7 @@ root = Path(__file__).resolve().parents[1]
 name = 'eqty-faucet-smoke-' + uuid.uuid4().hex[:12]
 network, database, app, restored = (name + suffix for suffix in ('-network', '-db', '-app', '-restored'))
 volume = name + '-data'
+fixtures = name + '-fixtures'
 created = []
 
 def docker(*command, **kwargs):
@@ -37,8 +38,7 @@ def request(origin, path, body=None, token=None):
 
 def start(container, target):
     created.append(container)
-    docker('create', '--name', container, '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--tmpfs', '/tmp:rw,size=16m', '-p', '127.0.0.1::8080', '-e', f'FAUCET_DATABASE_URL=postgres://postgres:faucet-image-fixture-only@{database}:5432/{target}', '-e', 'FAUCET_POLICY_FILE=/policy.fixture.json', '-e', 'FAUCET_CHALLENGE_KEY=' + '13' * 32, args.image)
-    docker('cp', str(root / 'crates/service/examples/policy.fixture.json'), container + ':/policy.fixture.json')
+    docker('create', '--name', container, '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--tmpfs', '/tmp:rw,size=16m', '--mount', f'type=volume,source={fixtures},target=/fixtures,readonly', '-p', '127.0.0.1::8080', '-e', f'FAUCET_DATABASE_URL=postgres://postgres:faucet-image-fixture-only@{database}:5432/{target}', '-e', 'FAUCET_POLICY_FILE=/fixtures/policy.fixture.json', '-e', 'FAUCET_CHALLENGE_KEY=' + '13' * 32, args.image)
     docker('start', container)
     port = docker('port', container, '8080/tcp').stdout.decode().strip()
     origin = 'http://' + port
@@ -67,6 +67,15 @@ def start(container, target):
 try:
     docker('network', 'create', network)
     docker('volume', 'create', volume)
+    docker('volume', 'create', fixtures)
+    # Populate a Docker-managed volume before attaching it read-only to the service.
+    # This works with remote daemons and preserves the actual read-only root filesystem.
+    helper = name + '-fixtures-copy'
+    created.append(helper)
+    docker('create', '--name', helper, '--mount', f'type=volume,source={fixtures},target=/fixtures', '--entrypoint', '/bin/true', args.image)
+    docker('cp', str(root / 'crates/service/examples/policy.fixture.json'), helper + ':/fixtures/policy.fixture.json')
+    docker('rm', helper)
+    created.remove(helper)
     created.append(database)
     docker('run', '-d', '--name', database, '--network', network, '--mount', f'type=volume,source={volume},target=/var/lib/postgresql/data', '-e', 'POSTGRES_PASSWORD=faucet-image-fixture-only', '-e', 'POSTGRES_DB=faucet', 'postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea')
     for _ in range(60):
@@ -98,3 +107,4 @@ finally:
         subprocess.run(['docker', 'rm', '-f', container], capture_output=True)
     subprocess.run(['docker', 'network', 'rm', network], capture_output=True)
     subprocess.run(['docker', 'volume', 'rm', volume], capture_output=True)
+    subprocess.run(['docker', 'volume', 'rm', fixtures], capture_output=True)
