@@ -8,19 +8,19 @@ Only Base Sepolia (84532), test EQTY at `0x24159513a74ca294f5367764557438d318eb7
 | --- | --- |
 | Policy version | 1 |
 | HashWX difficulty | 4,400,000 |
-| Reward per accepted proof | 0.0001 EQTY |
-| Minimum / automatic payout | 0.001 EQTY |
-| Maximum single payout | 0.01 EQTY |
-| Global issuance hour / UTC day | 1 / 10 EQTY |
-| Maximum outstanding liability | 10 EQTY |
+| Reward per accepted proof | 0.1 EQTY |
+| Minimum / automatic payout | 1 EQTY |
+| Maximum single payout | 10 EQTY |
+| Global issuance hour / UTC day | 100 / 1,000 EQTY |
+| Maximum outstanding liability | 1,000 EQTY |
 | Challenge lifetime / maximum proofs | 300 seconds / 16 |
 | Maximum overlapping challenges per session | 2 |
 | Session creation / retained session cap | 30 per minute / 10,000 |
 | Maximum inventory observation age | 300 seconds |
 
-Calibration uses the recorded single-worker Ubuntu x86-64 CI measurement of 436,388 attempts/second from [the baseline run](https://github.com/eqty-dao/faucet/actions/runs/46309903543/job/141493709777). Expected time is difficulty divided by attempts/second: about 10.1 CPU seconds per proof, 101 seconds per minimum payout, and 28 CPU hours per EQTY. The recorded matrix spans 225,836 to 439,876 attempts/second, corresponding to about 19.5 to 10 seconds per proof. A later local Apple ARM64 observation of 528,566 attempts/second corresponds to 8.3 seconds. These are measurements, not guaranteed rates; individual searches are random and contention, thermals and newer hardware change performance.
+Calibration uses the recorded single-worker Ubuntu x86-64 CI measurement of 436,388 attempts/second from [the baseline run](https://github.com/eqty-dao/faucet/actions/runs/46309903543/job/141493709777). Expected time is difficulty divided by attempts/second: about 10.1 CPU seconds per proof, 101 seconds per minimum payout, and 101 CPU seconds per EQTY. The recorded matrix spans 225,836 to 439,876 attempts/second, corresponding to about 19.5 to 10 seconds per proof. A later local Apple ARM64 observation of 528,566 attempts/second corresponds to 8.3 seconds. These are measurements, not guaranteed rates; individual searches are random and contention, thermals and newer hardware change performance.
 
-A bounded five-minute single-worker run should earn roughly 0.003 EQTY at the reference rate, before protocol/network overhead. Ten proofs earn the minimum payout. Payout requests still require confirmed finality before receipt is reported. CPU usage is foreground, explicitly bounded, and controlled by the client. This policy imposes a measurable cost; it does not prove economic unprofitability or exclude optimized GPU implementations. Test EQTY has no promised monetary value, and no work is sold to fund the service.
+A bounded five-minute single-worker run should earn roughly 3 EQTY at the reference rate, before protocol/network overhead. A live read of the configured Anchor contract at `0xe518BB784B8cB17e6F16e445A9275A16d61700b5` on 2026-11-30 returned `quoteEqtyCost(1) = 10000000000000000000`: 10 EQTY per billable anchor. At the reference rate that requires roughly 17 CPU minutes. The earlier 0.0001-EQTY proposal would have required about 280 CPU hours per anchor and was rejected by the operator. With the new daily cap, the initial 10,000-EQTY treasury covers ten full-cap days before replenishment; unused capacity is not spent. Ten proofs earn the minimum payout. Payout requests still require confirmed finality before receipt is reported. CPU usage is foreground, explicitly bounded, and controlled by the client. This policy imposes a measurable cost; it does not prove economic unprofitability or exclude optimized GPU implementations. Test EQTY has no promised monetary value, and no work is sold to fund the service.
 
 | Native gas and payout admission | Proposed value |
 | --- | --- |
@@ -29,7 +29,7 @@ A bounded five-minute single-worker run should earn roughly 0.003 EQTY at the re
 | Native reserve per pending job | 0.0002 ETH |
 | Minimum native operating balance | 0.005 ETH |
 | Daily native allocation limit | 0.02 ETH |
-| Daily token payout allocation limit | 10 EQTY |
+| Daily token payout allocation limit | 1,000 EQTY |
 | Pending jobs | 32 |
 | Broadcast attempts / replacements | 8 / 2 |
 | Broadcast / replacement / poll intervals | 10 / 120 / 10 seconds |
