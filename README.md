@@ -2,9 +2,9 @@
 
 A headless CPU proof-of-work faucet for people and AI agents, promoting EQTY.
 
-**Status: client preview. The public faucet service and website are not available yet.**
+**Check [public status](https://faucet.eqty.me/api/v1/status) before starting work.** Issuance can pause when capacity, treasury backing or network health is insufficient. Deployment and acceptance gates are documented in the [deployment guide](docs/deployment.md).
 
-The first release will distribute small amounts of **testnet EQTY ERC-20 tokens on Base Sepolia**. Native testnet ETH is a later extension. Test EQTY cannot pay gas fees.
+The initial asset is **testnet EQTY ERC-20 on Base Sepolia**. Native testnet ETH is a later extension. Test EQTY cannot pay gas fees.
 
 Components:
 
@@ -29,4 +29,4 @@ cargo run --release --locked -p eqty-faucet-pow --example benchmark
 
 See the [protocol contract](docs/protocol.md), [OpenAPI document](docs/openapi.json), [CPU PoW research](docs/research/hashwx.md) and [third-party notices](docs/third-party.md).
 
-Implementation order is EQFAUCET-1, EQFAUCET-4, EQFAUCET-7, EQFAUCET-2, EQFAUCET-3, EQFAUCET-5, EQFAUCET-6. See the [client guide](docs/client.md) for bounded CLI/library use and a runnable local fixture, and the [service guide](docs/service.md) for the PostgreSQL-backed API and accounting. The service starts with issuance paused; its RPC worker verifies treasury backing and reconciles recoverable payouts. [Operator instructions](docs/payouts.md) cover dedicated funding and recovery. The [agent skill](skills/eqty-faucet/SKILL.md) and buildless explanation page are served by the Rust service at `/skill.md` and `/`. Their availability/policy view comes from the same API. A recorded live EQTY transfer and public deployment remain pending.
+Implementation order is EQFAUCET-1, EQFAUCET-4, EQFAUCET-7, EQFAUCET-2, EQFAUCET-3, EQFAUCET-5, EQFAUCET-6. See the [client guide](docs/client.md) for bounded CLI/library use and a runnable local fixture, and the [service guide](docs/service.md) for the PostgreSQL-backed API and accounting. The service starts with issuance paused; its RPC worker verifies treasury backing and reconciles recoverable payouts. [Operator instructions](docs/payouts.md) cover dedicated funding and recovery. The [agent skill](skills/eqty-faucet/SKILL.md) and buildless explanation page are served by the Rust service at `/skill.md` and `/`. Their availability/policy view comes from the same API. A live intended-token transfer was verified during payout acceptance; public deployment and release acceptance remain separate gates.
