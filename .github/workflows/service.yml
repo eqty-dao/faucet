@@ -119,4 +119,6 @@ jobs:
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           python3 "$HOME/eqty-faucet/releases/$1/scripts/deploy-service.py" --release "$HOME/eqty-faucet/releases/$1" --image "$2"
           REMOTE
-          curl --fail --silent --show-error --retry 5 --retry-delay 3 https://faucet.eqty.me/api/v1/health/ready
+          # Initial edge handoff and ACME issuance can follow private backend readiness.
+          # Keep the public TLS gate mandatory and bounded during that coordinated rollout.
+          curl --fail --silent --show-error --retry 90 --retry-delay 5 --retry-all-errors --retry-max-time 600 --max-time 5 https://faucet.eqty.me/api/v1/health/ready

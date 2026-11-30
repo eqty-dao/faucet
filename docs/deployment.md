@@ -38,6 +38,8 @@ Set `FAUCET_IMAGE` to the verified digest in the Compose interpolation environme
 
 Startup applies checksum-verified migrations and starts with issuance paused. Configure DNS to the chosen host and verify TLS, root page, `/skill.md`, `/openapi.json`, live/ready health, build identity and actual advertised policy. Only after the recorded live payment, approved calibrated economics, backing and recovery checks pass should the operator invoke `resume-issuance`. Use the same image and environment for operator commands. See [payout operations](payouts.md).
 
+For the first shared-proxy migration, provision the application database, operator files, external network and deployment credentials first. The application deployment starts and checks its private backend before its mandatory public HTTPS probe. That probe retries for at most ten minutes, allowing the operator to perform the reviewed Caddy certificate/port handoff after both private backends are healthy. A failed public probe fails deployment; it never substitutes HTTP or skips TLS verification. Proxy migration rollback restores the old Hub proxy while preserving both applications and databases.
+
 ## Monitoring and logs
 
 `/api/v1/build` exposes package/protocol version and embedded source revision. Local builds without an explicit build revision say `unreleased`. The service also supports `--version` without database configuration.
