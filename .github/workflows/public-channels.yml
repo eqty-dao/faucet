@@ -74,7 +74,10 @@ jobs:
           if ($LASTEXITCODE) { throw 'Scoop bucket add failed' }
           & $scoop install --no-update-scoop eqty/eqty-faucet
           if ($LASTEXITCODE) { throw 'Scoop installation failed' }
-          & $scoop update --no-update-scoop eqty-faucet
+          # Keep the package-manager implementation pinned during this test.
+          & $scoop config last_update ([System.DateTime]::Now.ToString('o'))
+          if ($LASTEXITCODE) { throw 'Scoop configuration failed' }
+          & $scoop update eqty-faucet
           if ($LASTEXITCODE) { throw 'Scoop update failed' }
           $binary = Join-Path $env:SCOOP 'apps/eqty-faucet/current/eqty-faucet.exe'
           & $binary --version
