@@ -2,11 +2,11 @@
 
 A headless CPU proof-of-work faucet for people and AI agents, promoting EQTY.
 
-**Status: implementation in progress. The service, CLI and website are not released.**
+**Status: client preview. The public faucet service and website are not available yet.**
 
 The first release will distribute small amounts of **testnet EQTY ERC-20 tokens on Base Sepolia**. Native testnet ETH is a later extension. Test EQTY cannot pay gas fees.
 
-Planned components:
+Components:
 
 - Rust service with persistent credit accounting and recoverable ERC-20 payouts.
 - Rust client library and `eqty-faucet` CLI with the public endpoint built in.

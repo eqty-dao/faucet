@@ -8,4 +8,4 @@ See `examples/bounded.rs` and the [client guide](https://github.com/eqty-dao/fau
 
 Rust 1.97 or newer and a C11 compiler are required. The native HashWX dependency has separate LGPL-3.0-or-later obligations; application code is MIT licensed. See the [third-party notices](https://github.com/eqty-dao/faucet/blob/main/docs/third-party.md).
 
-The public faucet and package releases are still in development. V1 supports test EQTY ERC-20 on Base Sepolia, not native gas. No recipient private key, prior balance or captcha is required.
+This is a client preview; the public faucet service is still in development. Check the repository's Releases page for published client versions. V1 supports test EQTY ERC-20 on Base Sepolia, not native gas. No recipient private key, prior balance or captcha is required.

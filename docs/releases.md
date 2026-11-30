@@ -1,6 +1,6 @@
 # Client release delivery
 
-EQFAUCET-7 is in progress. No release or package-manager channel has been published. Do not advertise installation commands as working until their publication and installation gates pass.
+This guide covers client preview delivery. The public faucet service is still in development. Check [GitHub Releases](https://github.com/eqty-dao/faucet/releases) for published client versions and complete the channel gates below before advertising installation commands as working.
 
 ## Archives and source identity
 
