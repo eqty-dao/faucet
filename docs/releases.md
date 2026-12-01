@@ -1,6 +1,6 @@
 # Client release delivery
 
-This guide covers client preview delivery. The public faucet service is still in development. Check [GitHub Releases](https://github.com/eqty-dao/faucet/releases) for published client versions and complete the channel gates below before advertising installation commands as working.
+This guide covers native client delivery. Public service availability is reported by the status API; release and deployment acceptance are separate gates. Check [GitHub Releases](https://github.com/eqty-dao/faucet/releases) for published client versions and complete the channel gates below before advertising installation commands as working.
 
 ## Archives and source identity
 
@@ -74,6 +74,12 @@ gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=re
 This reads the public archive key from Launchpad and requires its pinned fingerprint, installs through normal signed APT, runs the initial-version update check, retrieves the signed source package, compares its complete orig archive and source identity with the GitHub release, and tests the actual PPA-installed CLI against the local HTTP fixture. Unpublished indexes, unavailable packages or failed signature checks fail the job. It does not retry Launchpad builds or disable APT verification. The package version is pinned to the current client version and the explicitly selected Debian revision for the selected series; the input defaults to revision 1 for a new upstream release.
 
 See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/user/how-to/packaging/build-deb-packages-in-launchpad/) for signing-key/account setup.
+
+## Published integrated release
+
+Version `0.1.3` is published from source revision `d59a54447cf56b197be4f9ce4cc58a493322e848`. The complete [tagged client workflow](https://github.com/eqty-dao/faucet/actions/runs/46602878692) passed and published the native archives, source, checksums and signed provenance. The source archive SHA256 is `2af30c0a63715a255a0fce2b43b04547b7fc3a9cba19c51104cc7644e55aab04`, identical to the corresponding-source archive inside the deployed 0.1.3 service image. All four public Rust crates are available at 0.1.3 with matching registry checksums and clean VCS identity.
+
+The Homebrew and Scoop definitions are exact attested copies from that release. Their public installation/upgrade workflows and Ubuntu PPA publication remain acceptance gates until recorded as verified. Version 0.1.2's incomplete client release was canceled; its tag and already-published protocol/PoW crates remain unchanged.
 
 ## Published client preview
 

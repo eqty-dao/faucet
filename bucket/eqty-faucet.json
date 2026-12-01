@@ -1,8 +1,8 @@
 {
   "architecture": {
     "64bit": {
-      "hash": "0f9e124b58abaf9e0c51f2395acc72555ba09cb33bae81c861da06910322d55d",
-      "url": "https://github.com/eqty-dao/faucet/releases/download/v0.1.1/eqty-faucet-0.1.1-x86_64-pc-windows-msvc.zip"
+      "hash": "f5fbc24dbd8f48f8caa66e648d6fdb258452c65f499493176e6bdc24bf6bd2d0",
+      "url": "https://github.com/eqty-dao/faucet/releases/download/v0.1.3/eqty-faucet-0.1.3-x86_64-pc-windows-msvc.zip"
     }
   },
   "bin": "eqty-faucet.exe",
@@ -10,8 +10,8 @@
   "homepage": "https://github.com/eqty-dao/faucet",
   "license": {
     "identifier": "MIT AND LGPL-3.0-or-later",
-    "url": "https://github.com/eqty-dao/faucet/blob/v0.1.1/docs/third-party.md"
+    "url": "https://github.com/eqty-dao/faucet/blob/v0.1.3/docs/third-party.md"
   },
   "notes": "Test EQTY only, not native gas. Work runs only when you explicitly invoke mine. Corresponding source: see SOURCE.txt.",
-  "version": "0.1.1"
+  "version": "0.1.3"
 }
