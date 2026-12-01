@@ -170,7 +170,7 @@ jobs:
       - name: Install verification tools from the Ubuntu archive
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates python3 curl gpg git
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates python3 curl gpg git dpkg-dev
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Pin the PPA archive signing key and repository
         run: |
