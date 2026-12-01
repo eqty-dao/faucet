@@ -21,12 +21,50 @@ network, database, app, restored = (name + suffix for suffix in ('-network', '-d
 volume = name + '-data'
 fixtures = name + '-fixtures'
 created = []
+temporary = tempfile.TemporaryDirectory(prefix=name)
+directory = Path(temporary.name)
+composition = directory / 'compose.json'
+compose = ['docker', 'compose', '--project-name', name, '-f', str(composition)]
+definition = None
 
 def docker(*command, **kwargs):
     return subprocess.run(['docker', *command], check=True, capture_output=True, **kwargs)
 
+def compose_run(*command):
+    result = subprocess.run([*compose, *command], capture_output=True)
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode(errors='replace')[-3000:])
+
 def sql(statement):
-    return docker('exec', database, 'psql', '-U', 'postgres', '-d', 'faucet', '-Atc', statement).stdout.decode().strip()
+    return docker('exec', database, 'psql', '-U', 'faucet', '-d', 'faucet', '-Atc', statement).stdout.decode().strip()
+
+def prepare_composition():
+    (directory / 'secrets').mkdir()
+    (directory / 'secrets/postgres-password').write_text('faucet-image-fixture-only\n')
+    (directory / 'runtime.env').write_text(
+        'FAUCET_DATABASE_URL=postgres://faucet:faucet-image-fixture-only@db:5432/faucet\n'
+        'FAUCET_CHALLENGE_KEY=' + '13' * 32 + '\n')
+    (directory / 'image.env').write_text('FAUCET_IMAGE=' + args.image + '\n')
+    value = json.loads(docker('compose', '--project-directory', str(directory), '--env-file', str(directory / 'image.env'), '-f', str(root / 'deploy/compose.yaml'), 'config', '--format', 'json').stdout)
+    value['name'] = name
+    value['networks']['database']['name'] = name + '-database'
+    value['networks']['proxy']['name'] = network
+    value['volumes']['database'] = {'external': True, 'name': volume}
+    value['volumes']['fixtures'] = {'external': True, 'name': fixtures}
+    value.pop('secrets', None)
+    db = value['services']['db']
+    db['container_name'] = database
+    db.pop('secrets', None)
+    db['volumes'].append({'type': 'volume', 'source': 'fixtures', 'target': '/run/secrets', 'read_only': True})
+    service = value['services']['service']
+    service['container_name'] = app
+    service['ports'] = ['127.0.0.1::8080']
+    service['volumes'] = [{'type': 'volume', 'source': 'fixtures', 'target': '/config', 'read_only': True}]
+    # This controlled fixture deliberately has no RPC or signer. All production
+    # healthchecks, limits, networks, tmpfs and other hardening remain unchanged.
+    service['environment'].pop('FAUCET_PAYOUT_POLICY_FILE')
+    service['environment'].pop('FAUCET_SIGNER_KEY_FILE')
+    return value
 
 def request(origin, path, body=None, token=None):
     headers = {'Content-Type': 'application/json'}
@@ -37,9 +75,10 @@ def request(origin, path, body=None, token=None):
         return json.load(response)
 
 def start(container, target):
-    created.append(container)
-    docker('create', '--name', container, '--network', network, '--read-only', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--tmpfs', '/tmp:rw,size=16m', '--mount', f'type=volume,source={fixtures},target=/fixtures,readonly', '-p', '127.0.0.1::8080', '-e', f'FAUCET_DATABASE_URL=postgres://postgres:faucet-image-fixture-only@{database}:5432/{target}', '-e', 'FAUCET_POLICY_FILE=/fixtures/policy.fixture.json', '-e', 'FAUCET_CHALLENGE_KEY=' + '13' * 32, args.image)
-    docker('start', container)
+    definition['services']['service']['container_name'] = container
+    definition['services']['service']['environment']['FAUCET_DATABASE_URL'] = f'postgres://faucet:faucet-image-fixture-only@db:5432/{target}'
+    composition.write_text(json.dumps(definition))
+    compose_run('up', '-d', '--no-deps', '--wait', '--wait-timeout', '90', 'service')
     port = docker('port', container, '8080/tcp').stdout.decode().strip()
     origin = 'http://' + port
     for _ in range(60):
@@ -73,17 +112,14 @@ try:
     helper = name + '-fixtures-copy'
     created.append(helper)
     docker('create', '--name', helper, '--mount', f'type=volume,source={fixtures},target=/fixtures', '--entrypoint', '/bin/true', args.image)
-    docker('cp', str(root / 'crates/service/examples/policy.fixture.json'), helper + ':/fixtures/policy.fixture.json')
+    docker('cp', str(root / 'crates/service/examples/policy.fixture.json'), helper + ':/fixtures/policy.json')
+    (directory / 'postgres_password').write_text('faucet-image-fixture-only\n')
+    docker('cp', str(directory / 'postgres_password'), helper + ':/fixtures/postgres_password')
     docker('rm', helper)
     created.remove(helper)
-    created.append(database)
-    docker('run', '-d', '--name', database, '--network', network, '--mount', f'type=volume,source={volume},target=/var/lib/postgresql/data', '-e', 'POSTGRES_PASSWORD=faucet-image-fixture-only', '-e', 'POSTGRES_DB=faucet', 'postgres@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea')
-    for _ in range(60):
-        if subprocess.run(['docker', 'exec', database, 'pg_isready', '-U', 'postgres', '-d', 'faucet'], capture_output=True).returncode == 0:
-            break
-        time.sleep(1)
-    else:
-        raise RuntimeError('fixture database did not start')
+    definition = prepare_composition()
+    composition.write_text(json.dumps(definition))
+    compose_run('up', '-d', '--wait', '--wait-timeout', '90', 'db')
     origin = start(app, 'faucet')
     session = request(origin, '/api/v1/sessions', {'asset_id': 'eqty-base-sepolia', 'recipient': '0x' + '09' * 20})
     # Controlled accounting fixture. No RPC, signer or actual token transfer is configured here.
@@ -91,9 +127,9 @@ try:
     assert request(origin, '/api/v1/sessions/' + session['session_id'], token=session['resume_token'])['balance']['available'] == '7'
     docker('stop', '--time', '30', app)
     assert docker('inspect', '--format', '{{.State.ExitCode}}', app).stdout.strip() == b'0', 'SIGTERM was not handled gracefully'
-    dump = docker('exec', database, 'pg_dump', '-U', 'postgres', '-d', 'faucet', '--format=custom').stdout
+    dump = docker('exec', database, 'pg_dump', '-U', 'faucet', '-d', 'faucet', '--format=custom').stdout
     sql('CREATE DATABASE faucet_restored')
-    docker('exec', '-i', database, 'pg_restore', '-U', 'postgres', '-d', 'faucet_restored', '--exit-on-error', input=dump)
+    docker('exec', '-i', database, 'pg_restore', '-U', 'faucet', '-d', 'faucet_restored', '--exit-on-error', input=dump)
     restored_origin = start(restored, 'faucet_restored')
     assert request(restored_origin, '/api/v1/sessions/' + session['session_id'], token=session['resume_token'])['balance']['available'] == '7'
     # The image must carry matching complete source and notices, rather than a mutable URL.
@@ -101,10 +137,21 @@ try:
     assert identity['revision'] == args.revision
     docker('exec', restored, 'test', '-s', '/usr/share/eqty-faucet/CORRESPONDING-SOURCE.tar.gz')
     docker('exec', restored, 'test', '-s', '/usr/share/eqty-faucet/HashWX-COPYING')
-    print(json.dumps({'revision': args.revision, 'version': args.version, 'image': args.image, 'result': 'ready, source identity, private metrics, authenticated persisted credit, graceful SIGTERM and pg_dump/restore passed', 'scope': 'controlled image fixture; no real transfers'}))
+    print(json.dumps({'revision': args.revision, 'version': args.version, 'image': args.image, 'result': 'actual production Compose startup/hardening, readiness, source identity, private metrics, authenticated persisted credit, graceful SIGTERM and pg_dump/restore passed', 'scope': 'isolated Compose accounting fixture; no RPC, signer or real transfers'}))
+except BaseException:
+    # This fixture has no operator secrets or RPC. Keep failure diagnostics useful.
+    for container in [database, app, restored]:
+        state = subprocess.run(['docker', 'inspect', '--format', '{{json .State}}', container], capture_output=True, text=True)
+        print(container + ': ' + state.stdout.strip())
+        logs = subprocess.run(['docker', 'logs', '--tail', '8', container], capture_output=True, text=True)
+        print(logs.stderr.strip())
+    raise
 finally:
+    if composition.exists():
+        subprocess.run([*compose, 'down', '--remove-orphans'], capture_output=True)
     for container in reversed(created):
         subprocess.run(['docker', 'rm', '-f', container], capture_output=True)
     subprocess.run(['docker', 'network', 'rm', network], capture_output=True)
     subprocess.run(['docker', 'volume', 'rm', volume], capture_output=True)
     subprocess.run(['docker', 'volume', 'rm', fixtures], capture_output=True)
+    temporary.cleanup()
