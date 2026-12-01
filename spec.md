@@ -3,7 +3,7 @@
 Date: 2026-11-25
 Repository: https://github.com/eqty-dao/faucet
 Public entry point: https://faucet.eqty.me
-Status: specified, not implemented or deployed
+Status: implemented and deployed; final native-package release verification in progress. See the [release guide](docs/releases.md) for current channel evidence.
 
 ## 1. Purpose and product boundaries
 
@@ -40,7 +40,7 @@ Determine initial numeric values through benchmarks and a treasury budget before
 
 ## 3. User and agent flow
 
-Example intended interface, not a presently installed command:
+CLI interface, with test EQTY amounts and explicit foreground limits:
 
 ```sh
 eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --duration 5m
@@ -80,7 +80,7 @@ Use PostgreSQL for persistent sessions, policy/challenge versions, proof accepta
 
 ## 5. Proof-of-work and abuse resistance
 
-HashWX is the preferred candidate because the desired workload favors general-purpose CPUs and requires cheap server verification. This is a **candidate to validate**, not a verified deployment choice. Before freezing protocol v1, benchmark maintained x86-64 Linux, ARM64 macOS and x86-64 Windows MSVC builds, CPU/GPU advantage using available evidence, verification throughput, memory, native dependency integration, and license compatibility. Record the decision and reproducible vectors. If unsuitable, record a replacement decision before implementation proceeds; never roll a custom cryptographic primitive.
+HashWX was selected after the [recorded PoW investigation and native benchmarks](docs/research/hashwx.md), because the desired workload favors general-purpose CPUs and requires cheap server verification. Before freezing protocol v1, benchmark maintained x86-64 Linux, ARM64 macOS and x86-64 Windows MSVC builds, CPU/GPU advantage using available evidence, verification throughput, memory, native dependency integration, and license compatibility. Record the decision and reproducible vectors. If unsuitable, record a replacement decision before implementation proceeds; never roll a custom cryptographic primitive.
 
 Do not use reported client speed to lower difficulty. Clients may parallelize, but faster hardware must perform the same required work per credit. CPU-centric does not mean equal performance per machine. Do not reuse RandomX/Monero jobs or replace the algorithm with a GPU-friendly static hash without an explicit protocol decision.
 
@@ -110,7 +110,7 @@ Require session authentication after creation. Accept an idempotency key for pay
 
 ## 7. Test EQTY treasury and payouts
 
-V1 enables one testnet EQTY ERC-20 asset on Base Sepolia. The existing EQTY contracts README lists chain ID `84532` and token `0x24159513a74ca294f5367764557438d318eb7ffe` as a starting reference. This address is **not live-verified by this specification**. Before launch verify the intended deployment, bytecode, symbol, decimals, transfer behavior, and recipient receipt on the actual network; record the selected address and verification evidence. Confirm funding with the token owner. Do not silently use mainnet, deploy a substitute token, or grant the faucet token-minting authority.
+V1 enables one testnet EQTY ERC-20 asset on Base Sepolia. The existing EQTY contracts README lists chain ID `84532` and token `0x24159513a74ca294f5367764557438d318eb7ffe` as a starting reference. The selected address and live verification are recorded in the [launch policy](docs/launch-policy.md). Before launch verify the intended deployment, bytecode, symbol, decimals, transfer behavior, and recipient receipt on the actual network; record the selected address and verification evidence. Confirm funding with the token owner. Do not silently use mainnet, deploy a substitute token, or grant the faucet token-minting authority.
 
 The service distributes an operator-funded ERC-20 inventory using ordinary transfers. Keep its signer secret out of source, client state, logs, page content, and API responses. Fund its native gas separately. Admission must account for spendable token inventory, outstanding accepted credit, budget-reserved challenges, reserved payouts, and a gas safety margin; do not issue unbacked credit. Check the RPC chain ID against the configured testnet allowlist at startup and before signing.
 
@@ -145,7 +145,7 @@ No web claim flow or browser mining. Serve the page and API at the agreed domain
 - The site and skill teach package-manager installation and upgrades. Do not distribute or recommend a downloaded shell installation script or curl-to-shell. WinGet and Chocolatey are not the selected Windows channels.
 - Only the service needs a Linux deployment build. Public homebrew/core or Ubuntu Universe inclusion is a later option, not a launch requirement.
 
-Launchpad ownership, signing credentials, Ubuntu series, package/crate name availability, release-channel authentication and any manual publication steps remain to be resolved in the distribution story. No release, PPA, tap, bucket or crate is claimed to exist yet.
+Launchpad ownership, signing credentials, supported Ubuntu series, package/crate identities and release authentication are recorded in the [release guide](docs/releases.md). It distinguishes published artifacts and verified channels from remaining acceptance gates; source signing/upload remain explicit operator steps.
 
 ## 9. Verification and release gates
 

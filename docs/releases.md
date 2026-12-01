@@ -79,11 +79,17 @@ For the next published version, add `--field ppa_previous_run=PREVIOUS_SUCCESSFU
 
 See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/user/how-to/packaging/build-deb-packages-in-launchpad/) for signing-key/account setup.
 
-## Published integrated release
+## Current paired release
+
+Version `0.1.4` is published from source revision `bd2fdecfbfa2653b20a0ee012dfac14f48c2db97`. The [tagged client workflow](https://github.com/eqty-dao/faucet/actions/runs/46654520640) passed all native builds, packaged-CLI tests, Ubuntu package builds and package-manager rehearsals. The [tagged service workflow](https://github.com/eqty-dao/faucet/actions/runs/46654520600) tested and deployed the same revision. The source archive SHA256 is `23b89ee59444cf10b4142905abdbc5b9a8cbef80300e6cf3cb977d3490db84e3`, byte-for-byte identical in the public client release and deployed service image. All four public Rust crates are available at 0.1.4 with matching registry checksums and clean VCS identity.
+
+The committed Homebrew and Scoop definitions are exact attested copies from this release. Public 0.1.4 channel installation/upgrade and Ubuntu 0.1.3-to-0.1.4 signed PPA upgrade checks remain open; the verified 0.1.3 evidence is retained below. This metadata update does not replace the tested service image or alter its approved pilot policy.
+
+## Previous integrated release
 
 Version `0.1.3` is published from source revision `d59a54447cf56b197be4f9ce4cc58a493322e848`. The complete [tagged client workflow](https://github.com/eqty-dao/faucet/actions/runs/46602878692) passed and published the native archives, source, checksums and signed provenance. The source archive SHA256 is `2af30c0a63715a255a0fce2b43b04547b7fc3a9cba19c51104cc7644e55aab04`, identical to the corresponding-source archive inside the deployed 0.1.3 service image. All four public Rust crates are available at 0.1.3 with matching registry checksums and clean VCS identity.
 
-The Homebrew and Scoop definitions are exact attested copies from that release. Actual public [installation/update](https://github.com/eqty-dao/faucet/actions/runs/46634971839) and [version-to-version upgrade](https://github.com/eqty-dao/faucet/actions/runs/46634975090) succeeded on macOS ARM64, macOS Intel and Windows x64. Native Launchpad builds for [Ubuntu 24.04](https://launchpad.net/~arnolddaniels/+archive/ubuntu/eqty-faucet/+build/34039025) and [Ubuntu 26.04](https://launchpad.net/~arnolddaniels/+archive/ubuntu/eqty-faucet/+build/34039031) succeeded; publication and signed APT acceptance remain open. Version 0.1.2's incomplete client release was canceled; its tag and already-published protocol/PoW crates remain unchanged.
+The 0.1.3 Homebrew and Scoop definitions were exact attested copies from that release. Actual public [installation/update](https://github.com/eqty-dao/faucet/actions/runs/46634971839) and [version-to-version upgrade](https://github.com/eqty-dao/faucet/actions/runs/46634975090) succeeded on macOS ARM64, macOS Intel and Windows x64. Native Launchpad builds for [Ubuntu 24.04](https://launchpad.net/~arnolddaniels/+archive/ubuntu/eqty-faucet/+build/34039025) and [Ubuntu 26.04](https://launchpad.net/~arnolddaniels/+archive/ubuntu/eqty-faucet/+build/34039031) succeeded. Actual signed public APT installation, complete source identity and installed-CLI tests passed for [Ubuntu 24.04](https://github.com/eqty-dao/faucet/actions/runs/46648719064) and [Ubuntu 26.04](https://github.com/eqty-dao/faucet/actions/runs/46648726205). Each run preserved the original authenticated 0.1.3 package snapshot for the next version-to-version upgrade check. Version 0.1.2's incomplete client release was canceled; its tag and already-published protocol/PoW crates remain unchanged.
 
 ## Published client preview
 
@@ -95,6 +101,6 @@ The Ubuntu publisher is `arnolddaniels`, PPA `eqty-faucet`, signing fingerprint 
 
 ## Remaining publication gates
 
-- Verify public signed APT installation/source identity for both Ubuntu series, preserve their authenticated baselines, and execute actual version-to-version PPA upgrades for the next release.
-- Complete paired patch release `0.1.4`, including its final service/client provenance, public package metadata and post-deployment checks. It is not published by this documentation change.
+- Execute actual 0.1.3-to-0.1.4 public PPA upgrades for both Ubuntu series using the authenticated baselines above. Initial 0.1.3 signed installation/source/CLI acceptance is complete.
+- Complete public 0.1.4 Homebrew/Scoop installation and version-to-version upgrade verification after updating the channel metadata. The paired service/native release and public Rust crates are already published.
 - Keep final live service receipt verification in EQFAUCET-6. Releasing a client does not prove a funded faucet exists.

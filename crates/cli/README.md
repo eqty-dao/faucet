@@ -2,7 +2,7 @@
 
 Foreground CPU proof-of-work client for people and AI agents. Earn small test-EQTY ERC-20 credits on Base Sepolia without a browser, captcha, social account or recipient private key. Test EQTY is not native gas.
 
-This is a client preview; the public faucet service is still in development. To install a published client version:
+Check [public service status](https://faucet.eqty.me/api/v1/status) before starting work. To install a published client version:
 
 ```sh
 cargo install eqty-faucet --locked
