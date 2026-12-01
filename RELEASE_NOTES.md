@@ -1,3 +1,5 @@
+The explanation page wraps its navigation on narrow mobile screens and links the full shared-budget policy before CPU work. The page and canonical agent skill include signed Ubuntu APT installation/upgrade commands; consult the release guide for verified public channel versions.
+
 Integrated delivery of the headless EQTY faucet CLI, Rust client library and Linux service. The service includes persistent credit accounting, recoverable ERC-20 payouts, the explanation page and canonical agent skill. Check the default endpoint's status and advertised asset policy before starting CPU work; issuance can be paused independently of service health. Public launch acceptance is a separate deployment gate. Developers can also exercise the client against the local HTTP fixture described in the client guide; fixture balances and transactions are simulated.
 
 Native archives cover Linux and macOS x64/ARM64, plus Windows x64 MSVC. Check `SHA256SUMS` and the GitHub build attestations. The matching source archive includes all vendored dependencies, licenses and build material for rebuilding with modified HashWX. No downloaded installation shell script is used.
