@@ -3,7 +3,7 @@
 Date: 2026-11-25
 Repository: https://github.com/eqty-dao/faucet
 Public entry point: https://faucet.eqty.me
-Status: implemented and deployed; final native-package release verification in progress. See the [release guide](docs/releases.md) for current channel evidence.
+Status: implemented, released and deployed as 0.1.4. The operator deferred the remaining Launchpad/PPA follow-up on 2026-12-01. See [pilot acceptance](docs/acceptance.md) and the [release guide](docs/releases.md).
 
 ## 1. Purpose and product boundaries
 
@@ -43,13 +43,13 @@ Determine initial numeric values through benchmarks and a treasury budget before
 CLI interface, with test EQTY amounts and explicit foreground limits:
 
 ```sh
-eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --duration 5m
-eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --until 10 --json
+eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --amount 10
+eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --amount 10 --json
 eqty-faucet status --json
 eqty-faucet payout --json
 ```
 
-`--until` means an explicitly labelled amount of test EQTY, not ETH or native gas. Parse human amounts without floating-point rounding. Document whether the target is total earned in this run or the session total; use **total earned in this run** in v1 so previous payouts do not make the target ambiguous.
+`--amount` means an explicitly labelled amount of test EQTY, not ETH or native gas. Parse human amounts without floating-point rounding. Document whether the target is total earned in this run or the session total; use **total earned in this run** in v1 so previous payouts do not make the target ambiguous.
 
 The CLI has the public API base `https://faucet.eqty.me/api/v1` built in. No endpoint lookup or configuration is needed for ordinary use. Allow an explicit endpoint override for local development/self-hosting; never silently redirect a production session or send its bearer credential to another origin.
 
@@ -159,6 +159,8 @@ The implementation must demonstrate:
 6. End-to-end CLI and library flow, bounded CPU/time, interruption/resume, target semantics, JSON/exit codes, overload backoff and truthful pending status.
 7. Published client artifacts and package metadata from the distribution story, verified Homebrew/PPA/Scoop installation, checksums, a Linux service container/deployment artifact, database migration/backup/restore procedures, and green CI for the exact released revision.
 8. TLS page/API at `faucet.eqty.me`, readable skill/API docs, working links, and site/CLI values matching the deployed asset policy.
+
+Operator decision, 2026-12-01: defer current Launchpad/PPA binary publication and actual 0.1.3-to-0.1.4 PPA upgrades. This remaining part of gate 7 stays tracked in EQFAUCET-7 and does not block the current pilot acceptance. It is not a claim that the 0.1.4 PPA is available or verified. The other release gates are recorded in [pilot acceptance](docs/acceptance.md).
 
 Security-sensitive tests must exercise concurrency and uncertain outcomes, not only mocked happy paths. Use local EVM fixtures for repeatability and one recorded live acceptance run for actual network behavior. No mainnet test transactions or unrelated wallet funds.
 

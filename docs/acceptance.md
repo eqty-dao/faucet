@@ -1,0 +1,32 @@
+# Pilot acceptance
+
+The 0.1.4 pilot is deployed at [faucet.eqty.me](https://faucet.eqty.me). The Rust service, reusable Rust client library, headless CLI, agent skill and public explanation/status page have completed their launch checks. On 2026-12-01 the operator explicitly deferred the remaining Launchpad/PPA work; it remains open in EQFAUCET-7 and is not reported as complete.
+
+## Release identity and installation
+
+Service and client release 0.1.4 identify source `bd2fdecfbfa2653b20a0ee012dfac14f48c2db97`. Their complete corresponding-source archive has SHA256 `23b89ee59444cf10b4142905abdbc5b9a8cbef80300e6cf3cb977d3490db84e3`. The deployed service image digest is `sha256:58ec914566a72598f60103efb279b5ca76da2952db883b8ccde6fc59f799abfb`.
+
+- [Exact released core CI](https://github.com/eqty-dao/faucet/actions/runs/46653596302), [client release](https://github.com/eqty-dao/faucet/actions/runs/46654520640) and [service image/deployment](https://github.com/eqty-dao/faucet/actions/runs/46654520600) passed. Published native archives, checksums, licenses and provenance were verified against the released source. All four public Rust crates are available at 0.1.4.
+- Actual public [Homebrew/Scoop installation and update](https://github.com/eqty-dao/faucet/actions/runs/46660508068) and [0.1.0-to-0.1.4 upgrades](https://github.com/eqty-dao/faucet/actions/runs/46660620239) passed on macOS ARM64, macOS Intel and Windows x64, including private-state and credit preservation. Both native Linux architectures also have tested release archives.
+- Ubuntu 24.04/26.04 amd64 PPA 0.1.3 installation, signed source identity and installed-CLI checks passed. The 0.1.4 signed sources are published, but current binary publication and real PPA upgrades are deferred and unverified. See the [release guide](releases.md) for the original build links and retained baselines.
+
+## Live token and client acceptance
+
+The only enabled asset is test EQTY on Base Sepolia, chain 84532, contract `0x24159513a74ca294f5367764557438d318eb7ffe`, with 18 decimals. It is not native ETH or gas. Current reward/work values and limits are recorded in the [launch policy](launch-policy.md) and advertised by the [asset API](https://faucet.eqty.me/api/v1/assets).
+
+An independently published Rust-library flow and an installed Homebrew CLI flow each received 10 test EQTY on the public service. The finalized receipts, expected ERC-20 Transfer events and historical recipient balance deltas were checked:
+
+- Library acceptance: [transaction](https://sepolia.basescan.org/tx/0xb607d9454c03e87a5f16b1a18a70ace004c676b1fd5f0291ac69e4a823ad86cd), signer nonce 1.
+- CLI acceptance: [transaction](https://sepolia.basescan.org/tx/0x4b787d59bfd5c9050d31e84f220a38d1443e6091a2b31326e4f518fcf8947f78), signer nonce 2.
+
+These payments were made during 0.1.3 public acceptance. The 0.1.4 upgrade preserved both settled payments and their accounting. The registry-only 0.1.4 SDK and actual Homebrew-upgraded 0.1.4 CLI then independently resumed those real sessions and each earned one additional 0.25-EQTY proof under explicit one-thread/60-second limits. No recipient private key was used. Pending/reconciling payments were not reported as received before confirmation.
+
+## Recovery, operation and page checks
+
+Executed PostgreSQL tests cover concurrent/retried proof credit, authentication, immutable quotes, reservation boundaries and transaction rollback. Six actual local-EVM payout tests cover uncertainty, restart, replacement/reorg and nonce/accounting safety. Production settled-payment restart preserved both jobs, nonces, transactions and balances. A coherent encrypted recovery set was decrypted and restored into an isolated database with complete schema/data equality; a current post-upgrade encrypted set includes the settled payments and subsequent credit. No real pending-state production restart or destructive restore over the live database is claimed.
+
+The faucet and Hub deploy independently on the existing VPS behind Caddy in the private infrastructure repository. Faucet upgrade checks preserved the Hub, proxy and PostgreSQL container identities. Operational pause/resume, resource limits, migration and rollback procedures are documented in the [deployment](deployment.md) and [payout](payouts.md) guides.
+
+The deployed page, canonical skill and machine-readable resources were checked against released source bytes. Live browser checks covered 320/390/1440-pixel layouts, all eight clipboard controls, keyboard navigation, refresh, failed-fetch policy clearing and recovery. No browser claim flow, captcha, wallet connection or browser miner is present. The [status](https://faucet.eqty.me/api/v1/status) and [readiness](https://faucet.eqty.me/api/v1/health/ready) endpoints were checked after deployment.
+
+The approved pilot remains 0.25 EQTY/proof at difficulty 4,400,000, with 10 EQTY minimum/automatic/maximum payout, global issuance 100/hour and 1,000/day, liability ceiling 1,000 EQTY and native gas allocation 0.02 ETH/day. Exact live operator policies were compared with the approved settings. Native testnet token distribution remains a separate later extension.

@@ -99,10 +99,8 @@ async fn binary_mines_resumes_reads_status_and_requests_payout() {
         "0x0505050505050505050505050505050505050505",
         "--threads",
         "2",
-        "--until",
+        "--amount",
         "0.000003",
-        "--duration",
-        "10s",
     ];
     let mined = events(&cli(&service.endpoint, state.path(), &args).await);
     let stopped = mined.last().unwrap();
@@ -128,4 +126,48 @@ async fn binary_reports_machine_readable_configuration_failure() {
     assert_eq!(error["event"], "error");
     assert_eq!(error["exit_code"], 2);
     assert!(output.stderr.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn amount_target_spans_automatic_payouts_without_a_duration() {
+    let service = TestService::start(true, Faults::default()).await;
+    let state = tempfile::tempdir().unwrap();
+    let mined = events(
+        &cli(
+            &service.endpoint,
+            state.path(),
+            &[
+                "mine",
+                "--address",
+                "0x0505050505050505050505050505050505050505",
+                "--amount",
+                "0.000006",
+            ],
+        )
+        .await,
+    );
+    let summary = &mined.last().unwrap()["summary"];
+    assert_eq!(summary["reason"], "target");
+    assert_eq!(summary["earned_this_run"], "6");
+    assert_eq!(summary["balance"]["paid"], "6");
+    assert_eq!(summary["balance"]["available"], "0");
+    assert_eq!(service.counts().0, 6);
+    assert_eq!(service.counts().1, 2);
+}
+
+#[tokio::test]
+async fn mining_requires_an_explicit_amount_or_time_bound() {
+    let state = tempfile::tempdir().unwrap();
+    let output = cli(
+        "http://127.0.0.1:1/api/v1",
+        state.path(),
+        &[
+            "mine",
+            "--address",
+            "0x0505050505050505050505050505050505050505",
+        ],
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--amount"));
 }

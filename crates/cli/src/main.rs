@@ -44,13 +44,15 @@ enum Command {
         address: Address,
         #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u16).range(1..=256))]
         threads: u16,
-        #[arg(long, value_parser = parse_duration, help = "Maximum run duration, e.g. 5m (default 5m without --until)")]
+        #[arg(long, value_parser = parse_duration, help = "Optional maximum run duration, e.g. 5m")]
         duration: Option<Duration>,
         #[arg(
             long,
-            help = "Stop after earning this many test EQTY in this run, excluding previous credit"
+            visible_alias = "until",
+            required_unless_present = "duration",
+            help = "Earn this amount of test EQTY in this run, excluding previous credit; payouts follow the service policy"
         )]
-        until: Option<String>,
+        amount: Option<String>,
     },
     /// Read balances and pending payouts for the saved session.
     Status,
@@ -161,17 +163,16 @@ async fn run(arguments: Arguments) -> Result<(), ClientError> {
             address,
             threads,
             duration,
-            until,
+            amount,
         } => {
             let asset = client.prepare(&network, address).await?;
-            let until = until
+            let until = amount
                 .as_deref()
                 .map(|v| Amount::parse_tokens(v, asset.decimals))
                 .transpose()
                 .map_err(|_| {
                     ClientError::Configuration("invalid token target or excess decimal precision")
                 })?;
-            let duration = duration.or_else(|| until.is_none().then_some(Duration::from_secs(300)));
             let cancel = CancellationToken::new();
             let signal_cancel = cancel.clone();
             let signal = tokio::spawn(async move {

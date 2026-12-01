@@ -7,7 +7,7 @@ Use the headless `eqty-faucet` client. The official API is `https://faucet.eqty.
 
 ## Check the request and service
 
-Obtain the recipient's public address and an approved CPU/time budget. For a first bounded run, propose one CPU thread for five minutes if the user has not supplied a budget; start only within the user's authorized scope. Keep work in the foreground. An agent's environment and operating system permissions still apply.
+Obtain the recipient's public address, requested test-EQTY amount and approved CPU thread limit. Use one thread by default. Include `--duration` when the user also sets a time budget; start only within the user's authorized scope. Keep work in the foreground. An agent's environment and operating system permissions still apply.
 
 Read `/api/v1/status` and `/api/v1/assets` over HTTPS with a bounded timeout. Continue when the service advertises available test EQTY with:
 
@@ -74,13 +74,13 @@ Run `eqty-faucet --version` and `eqty-faucet mine --help` to verify installation
 
 ## Run and resume
 
-Substitute the supplied public recipient address. This example authorizes at most one CPU worker for five minutes:
+Substitute the supplied public recipient address. This example uses one CPU worker to earn 10 test EQTY:
 
 ```sh
-eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --duration 5m --json
+eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10 --json
 ```
 
-Use the actual approved bounds. `--until AMOUNT` means newly earned test EQTY in this run, excluding prior credit; pair it with `--duration` to retain a time ceiling. CPU use can be close to one full core per thread while solving. Initial network preparation can exceed the CPU duration through bounded requests/retries. Ctrl-C cleanly stops CPU work and saves recovery state.
+Use the actual approved bounds. `--amount AMOUNT` means newly earned test EQTY in this run, excluding prior credit; pair it with `--duration` to retain a time ceiling. The amount target measures earned credit and may span several automatic payouts; sub-minimum credit remains saved. Confirm receipt through payout status. `--until` is a compatibility alias. CPU use can be close to one full core per thread while solving. Initial network preparation can exceed the CPU duration through bounded requests/retries. Ctrl-C cleanly stops CPU work and saves recovery state.
 
 The default state directory belongs to the current OS user. Reuse it for the same recipient/asset/endpoint. Use a separate private `--state-dir` only when intentionally managing a distinct session. The client locks the directory, writes it atomically, enforces private Unix permissions and protects Windows state with current-user DPAPI. Its bearer credential controls access to the earned credit: preserve it privately, keep it out of logs/backups shared with others, and retain it across restarts. An address alone cannot recover lost state. A resumed client reconciles saved uncertain requests with the original proof/idempotency key.
 

@@ -25,8 +25,8 @@ export function presentPolicy(status, assets) {
   const available = status.available && asset.available;
   return {
     available,
-    label: available ? 'Available' : 'Issuance paused or capacity unavailable',
-    detail: available ? 'The service currently advertises capacity. Check the current policy before starting bounded work.' : 'The service is reachable. New work is paused or capacity/treasury is unavailable; existing credit is preserved.',
+    label: available ? 'Available' : 'New work temporarily paused',
+    detail: available ? 'Ready to earn test EQTY on Base Sepolia.' : 'Your saved credit is kept. Check back later to continue.',
     reward: `${formatTokens(asset.reward, asset.decimals)} test EQTY`,
     difficulty: integer(asset.difficulty).toString(),
     minimum: `${formatTokens(asset.min_payout, asset.decimals)} test EQTY`,
@@ -67,7 +67,7 @@ if (typeof document !== 'undefined') {
     } catch {
       text('status', 'Service unavailable');
       document.getElementById('status').dataset.state = 'unavailable';
-      text('status-detail', 'Availability or the intended asset could not be verified. No work is requested. Keep saved client state and check again later.');
+      text('status-detail', 'We could not load the current service status. Please check again later.');
       for (const id of ['reward', 'difficulty', 'minimum', 'maximum']) text(id, 'Unavailable');
       text('policy-version', 'Policy unavailable');
     } finally { busy = false; }

@@ -151,6 +151,9 @@ impl Fixture {
         self.rpc("eth_sendTransaction",json!([{"from":accounts[0],"to":TOKEN,"data":format!("0x{}",hex::encode(input)),"gas":"0x186a0"}])).await;
     }
     async fn new() -> Self {
+        Self::with_replacement_delay(2).await
+    }
+    async fn with_replacement_delay(replacement_delay_seconds: u32) -> Self {
         let base =
             std::env::var("FAUCET_TEST_DATABASE_URL").expect("dedicated PostgreSQL URL required");
         let mut url = reqwest::Url::parse(&base).unwrap();
@@ -258,7 +261,7 @@ impl Fixture {
             max_broadcast_attempts: 8,
             max_replacements: 2,
             broadcast_interval_seconds: 1,
-            replacement_delay_seconds: 2,
+            replacement_delay_seconds,
             poll_interval_seconds: 1,
             max_head_age_seconds: 300,
         };
@@ -513,7 +516,7 @@ async fn dropped_payment_replacement_and_definitive_revert() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "requires dedicated PostgreSQL and Anvil"]
 async fn reorg_keeps_nonce_credit_reserved_and_rebroadcasts_original() {
-    let f = Fixture::new().await;
+    let f = Fixture::with_replacement_delay(120).await;
     let s = f.session().await;
     let job = f.job(&s).await;
     let snapshot = f.rpc("evm_snapshot", json!([])).await;
@@ -525,12 +528,24 @@ async fn reorg_keeps_nonce_credit_reserved_and_rebroadcasts_original() {
     f.worker.tick().await.unwrap();
     f.worker.tick().await.unwrap();
     assert_eq!(f.status(&s, job.id).await.state, PayoutState::Reconciling);
-    f.rpc("evm_revert", json!([snapshot])).await;
+    assert_eq!(f.rpc("evm_revert", json!([snapshot])).await, json!(true));
+    // Broadcast admission does not imply inclusion. Control mining across the reorg.
+    f.rpc("evm_setAutomine", json!([false])).await;
     f.sql
         .execute("UPDATE faucet_transactions SET last_broadcast_at=0", &[])
         .await
         .unwrap();
     f.worker.tick().await.unwrap();
+    assert_eq!(f.recipient_balance().await, U256::ZERO);
+    let balance = f
+        .service
+        .session(s.session_id, &s.resume_token)
+        .await
+        .unwrap()
+        .balance;
+    assert_eq!(balance.reserved, Amount(100));
+    assert_eq!(balance.paid, Amount(0));
+    f.rpc("evm_mine", json!([])).await;
     assert_eq!(f.recipient_balance().await, U256::from(100));
     f.proxy.finalized.store(-1, Ordering::SeqCst);
     f.worker.tick().await.unwrap();
