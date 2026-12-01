@@ -99,9 +99,10 @@ Version `0.1.1` was published from source revision `bcc861bb04e0f0a90ff507e939be
 
 The committed Homebrew formula and Scoop manifest are exact copies of the release assets. The `Public client channels` workflow verifies that identity and the corresponding-source provenance, installs from the public repository/release URLs, runs the package manager's update command, and tests the installed executable against the local HTTP fixture. An update check at the initial version does not establish an upgrade between distinct released versions.
 
-The Ubuntu publisher is `arnolddaniels`, PPA `eqty-faucet`, signing fingerprint `9978542B2614034B6E6CA7E3C8C9D050397FF6A6`. Publisher email is `arnold@jasny.net`. Use `dput ppa:arnolddaniels/eqty-faucet PATH_TO_SOURCE.changes` after signing. The private key stays with the publisher; it is not uploaded to GitHub or a container. Public PPA builds and installation still need verification before advertising that channel.
+The Ubuntu publisher is `arnolddaniels`, PPA `eqty-faucet`, signing fingerprint `9978542B2614034B6E6CA7E3C8C9D050397FF6A6`. Publisher email is `arnold@jasny.net`. Use `dput ppa:arnolddaniels/eqty-faucet PATH_TO_SOURCE.changes` after signing. The private key stays with the publisher; it is not uploaded to GitHub or a container. The current 0.1.4 PPA binaries and real upgrades remain unverified; the verified 0.1.3 channel evidence above remains valid.
 
-## Remaining publication gates
+## Deferred Launchpad follow-up
 
-- Execute actual 0.1.3-to-0.1.4 public PPA upgrades for both Ubuntu series using the authenticated baselines above. Initial 0.1.3 signed installation/source/CLI acceptance is complete.
-- Keep final live service receipt verification in EQFAUCET-6. Releasing a client does not prove a funded faucet exists.
+On 2026-12-01 the operator explicitly deferred Launchpad as a launch prerequisite. The remaining work stays in EQFAUCET-7: wait for the original 0.1.4 builds to publish and execute actual 0.1.3-to-0.1.4 public PPA upgrades for both Ubuntu series using the authenticated baselines above. No 0.1.4 PPA publication or upgrade success is claimed. Initial 0.1.3 signed installation/source/CLI acceptance is complete, and the 0.1.4 native Linux archives remain available independently.
+
+The Rust service, client library/CLI, public Homebrew/Scoop channels, agent skill and explanation page have completed their launch checks. Actual public token receipts, retained credit, recovery and browser acceptance are recorded in [pilot acceptance](acceptance.md).

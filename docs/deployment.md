@@ -1,6 +1,6 @@
 # Service delivery and deployment
 
-The Linux service is delivered separately from the native client archives, from the same monorepo revision. The workspace version and immutable release tag identify each paired service/client release. Publishing a release and activating production issuance are separate launch gates.
+The Linux service is delivered separately from the native client archives, from the same monorepo revision. The workspace version and immutable release tag identify each paired service/client release. Publishing a release and activating production issuance are separate launch gates. The current 0.1.4 pilot is deployed and its live acceptance is recorded in [pilot acceptance](acceptance.md); Launchpad/PPA follow-up is deferred.
 
 ## Exact source and image
 
