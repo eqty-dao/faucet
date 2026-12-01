@@ -15,7 +15,7 @@ services:
     cpus: 0.35
     command: ['postgres', '-c', 'shared_buffers=64MB', '-c', 'max_connections=40', '-c', 'log_statement=none', '-c', 'log_min_error_statement=panic']
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U faucet -d faucet']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U faucet -d faucet']
       interval: 10s
       timeout: 3s
       retries: 10
@@ -40,7 +40,7 @@ services:
       proxy:
         aliases: [eqty-faucet]
     read_only: true
-    tmpfs: [/tmp:size=16m,mode=1777]
+    tmpfs: ['/tmp:size=16m,mode=1777']
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 384m

@@ -1,6 +1,6 @@
 # Service delivery and deployment
 
-The Linux service is delivered separately from the native client archives, from the same monorepo revision. Version 0.1.2 is the candidate for the integrated release; existing immutable 0.1.1 releases remain unchanged. Publishing the candidate, selecting hosting and activating production issuance are separate launch gates.
+The Linux service is delivered separately from the native client archives, from the same monorepo revision. Version 0.1.3 is the candidate for the integrated release; existing immutable releases and tags remain unchanged. Publishing the candidate and activating production issuance are separate launch gates.
 
 ## Exact source and image
 
@@ -18,7 +18,7 @@ python3 scripts/service-source.py --output /tmp/eqty-service-source
 
 Read `service-source.json` for the exact context, revision, version and archive checksum. Build that context for `linux/amd64`, passing its revision as `SOURCE_REVISION`. The initial production target is Linux amd64. Native client builds still cover the separately documented platform matrix.
 
-`smoke-service-image.py` checks actual image readiness/source identity, a private metrics listener, authenticated persisted fixture credit, graceful SIGTERM and `pg_dump`/restore into a different database. It stops the original process before starting the restored process. Its temporary network, containers and database volume are uniquely named and removed. This is a controlled accounting fixture, not a live payment.
+`smoke-service-image.py` renders and starts the actual production Compose definition, retaining healthchecks, CPU/memory limits, private database networking, read-only root, capabilities and tmpfs options. Explicit fixture overrides isolate project/network/volume names, expose only a loopback test API and mount controlled configuration through Docker volumes. RPC and signer configuration are absent. It checks image readiness/source identity, a private metrics listener, authenticated persisted fixture credit, graceful SIGTERM and `pg_dump`/restore into a different database. It stops the original process before starting the restored process. Its temporary project resources are uniquely named and removed. This is a controlled accounting fixture, not a live payment. Database health probes TCP, so the entrypoint's temporary Unix-only initialization server cannot report readiness prematurely.
 
 ## Host and configuration
 
@@ -28,8 +28,8 @@ The HTTP application joins the pre-existing external `eqty-proxy` network as `eq
 
 Supply operator-owned files beside the Compose file:
 
-- `policy.json`: explicit approved work/reward/admission policy; no fixture values in production.
-- `payout-policy.json`: verified chain/token/runtime/signer and explicit gas/payout policy.
+- `policy.json`: explicit approved work/reward/admission policy; no fixture values in production. This public configuration must be readable by container UID 10001, for example mode 0644 inside the private deployment directory.
+- `payout-policy.json`: verified chain/token/runtime/signer and explicit gas/payout policy, also readable by container UID 10001.
 - `runtime.env`, mode 0600: dedicated `FAUCET_DATABASE_URL`, challenge key and HTTPS `FAUCET_RPC_URL`. Preserve the challenge key with database backups.
 - `secrets/postgres-password`, mode 0600: the dedicated database password matching the URL. Use no other application's database credentials.
 - `secrets/signer.key`, mode 0600 and owned by UID/GID 10001: dedicated funded Base Sepolia signer. The loader rejects symlinks, hard links and permissive modes.
