@@ -49,7 +49,22 @@ scoop update
 scoop update eqty-faucet
 ```
 
-Homebrew and Scoop verify the selected archive's SHA256 through committed metadata. The Ubuntu amd64 channel is `ppa:arnolddaniels/eqty-faucet`; public PPA installation is still awaiting publication verification. Use it only after the [release guide](https://github.com/eqty-dao/faucet/blob/main/docs/releases.md) records that gate as passed. There is no Ubuntu ARM64 PPA.
+Ubuntu 24.04 or 26.04, amd64, using an approved administrator for repository and package changes:
+
+```sh
+sudo add-apt-repository ppa:arnolddaniels/eqty-faucet
+sudo apt update
+sudo apt install eqty-faucet
+```
+
+Updates:
+
+```sh
+sudo apt update
+sudo apt install --only-upgrade eqty-faucet
+```
+
+If `add-apt-repository` is unavailable, have the approved administrator install Ubuntu's `software-properties-common` package. Homebrew and Scoop verify archive SHA256 through committed metadata; APT verifies signed repository metadata and package hashes. Check the [release guide](https://github.com/eqty-dao/faucet/blob/main/docs/releases.md) for verified channel versions before selecting an installation route. There is no Ubuntu ARM64 PPA.
 
 For Linux x86-64/ARM64 or manual installs, select an immutable versioned archive matching the OS/CPU from [GitHub Releases](https://github.com/eqty-dao/faucet/releases). Download its `SHA256SUMS` from the same version. Before extracting or executing, compare the selected archive with its exact entry using `sha256sum` on Linux, `shasum -a 256` on macOS, or `Get-FileHash -Algorithm SHA256` on Windows. The filename, version and digest must all match. Where GitHub CLI is available, also verify provenance with `gh attestation verify ARCHIVE --repo eqty-dao/faucet --signer-workflow eqty-dao/faucet/.github/workflows/release.yml`. Stop on any mismatch. These archives contain the executable; no downloaded installation script is required. See the release's `SOURCE.txt` and notices for corresponding source and licenses.
 
