@@ -1,3 +1,7 @@
+Choose a per-run token target with `eqty-faucet mine --address ADDRESS --amount 100`. `--duration` is an optional additional time limit; duration-only runs and the `--until` compatibility alias remain supported. There is no implicit five-minute stop. Targets count newly earned test EQTY; only confirmed payouts establish receipt. Targets may span multiple automatic payouts, while sub-minimum credit remains saved.
+
+The approved production policy raises the maximum single payout from 10 to 100 test EQTY (policy version 2), retaining the 10-EQTY minimum/automatic threshold and existing global issuance/gas budgets. The page and canonical agent skill use amount-based examples. Launchpad/PPA publication remains deferred.
+
 The explanation page wraps its navigation on narrow mobile screens and links the full shared-budget policy before CPU work. The page and canonical agent skill include signed Ubuntu APT installation/upgrade commands; consult the release guide for verified public channel versions.
 
 Ubuntu channel verification preserves authenticated public package baselines and supports real version-to-version APT upgrades with private-state and credit recovery. A same-version update is recorded separately from an upgrade.

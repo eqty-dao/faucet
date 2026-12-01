@@ -6,11 +6,11 @@ Only Base Sepolia (84532), test EQTY at `0x24159513a74ca294f5367764557438d318eb7
 
 | Work and token accounting | Initial value |
 | --- | --- |
-| Policy version | 1 |
+| Policy version | 2 |
 | HashWX difficulty | 4,400,000 |
 | Reward per accepted proof | 0.25 EQTY |
 | Minimum / automatic payout | 10 EQTY |
-| Maximum single payout | 10 EQTY |
+| Maximum single payout | 100 EQTY |
 | Global issuance hour / UTC day | 100 / 1,000 EQTY |
 | Maximum outstanding liability | 1,000 EQTY |
 | Challenge lifetime / maximum proofs | 300 seconds / 16 |
@@ -39,3 +39,5 @@ A bounded five-minute single-worker run should earn roughly 7.4 EQTY at the refe
 Admission reserves the full native allowance for every job, in addition to the operating floor. At most 0.0064 ETH is reserved across 32 simultaneous jobs. The execution fee ceiling is at most 0.0001 ETH; the remaining allowance accommodates Base L1/operator fees. Future total chain fees cannot be strictly capped by this estimate. Actual fees are accounted for; an overrun pauses the worker for investigation. Daily allocation limits are conservative admission limits, not promises that every allocation is spent or later freed within that day. Uncertain transactions retain their intent, nonce and reservations.
 
 The operator approved funding of 10,000 test EQTY and 0.1 Base Sepolia ETH. Funding and the separate local live acceptance are recorded in the orchestration evidence. Recheck the actual finalized inventory immediately before activation. Never replace these production values with cheap test fixture difficulty for public acceptance.
+
+The operator raised the maximum single payout to 100 EQTY on 2026-12-01 (policy version 2). The minimum and automatic payout threshold remain 10 EQTY. A CLI token target can exceed the single-payout maximum and is earned across multiple automatic payouts. The target counts newly earned credit, not confirmed transfers; pending payouts and credit below the minimum remain visible in session status. Global hourly, daily and gas budgets are unchanged.

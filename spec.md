@@ -43,13 +43,13 @@ Determine initial numeric values through benchmarks and a treasury budget before
 CLI interface, with test EQTY amounts and explicit foreground limits:
 
 ```sh
-eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --duration 5m
-eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --until 10 --json
+eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --amount 10
+eqty-faucet mine --network base-sepolia --address 0x... --threads 1 --amount 10 --json
 eqty-faucet status --json
 eqty-faucet payout --json
 ```
 
-`--until` means an explicitly labelled amount of test EQTY, not ETH or native gas. Parse human amounts without floating-point rounding. Document whether the target is total earned in this run or the session total; use **total earned in this run** in v1 so previous payouts do not make the target ambiguous.
+`--amount` means an explicitly labelled amount of test EQTY, not ETH or native gas. Parse human amounts without floating-point rounding. Document whether the target is total earned in this run or the session total; use **total earned in this run** in v1 so previous payouts do not make the target ambiguous.
 
 The CLI has the public API base `https://faucet.eqty.me/api/v1` built in. No endpoint lookup or configuration is needed for ordinary use. Allow an explicit endpoint override for local development/self-hosting; never silently redirect a production session or send its bearer credential to another origin.
 

@@ -14,7 +14,7 @@ cargo run --locked -p eqty-faucet-client --features test-support --example test_
 Keep the fixture running. Copy its printed loopback endpoint into another terminal. Use a new state directory under a directory you own. The client creates it with mode 0700 on Unix; an existing shared directory is rejected. Replace the address with your own test recipient if desired. The fixture does not send tokens.
 
 ```sh
-target/release/eqty-faucet --endpoint http://127.0.0.1:PORT/api/v1 --state-dir ./local-session --json mine --address 0x0505050505050505050505050505050505050505 --threads 1 --until 0.000005 --duration 30s
+target/release/eqty-faucet --endpoint http://127.0.0.1:PORT/api/v1 --state-dir ./local-session --json mine --address 0x0505050505050505050505050505050505050505 --threads 1 --amount 0.000005 --duration 30s
 target/release/eqty-faucet --endpoint http://127.0.0.1:PORT/api/v1 --state-dir ./local-session --json status
 ```
 
@@ -25,12 +25,14 @@ The fixture uses six decimals, one base unit per proof, and automatic payouts at
 Normal use embeds `https://faucet.eqty.me/api/v1`:
 
 ```sh
-eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --duration 5m --json
+eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10 --json
 eqty-faucet status --json
 eqty-faucet payout --wait 30s --json
 ```
 
-These production commands require the service to be deployed. `--until` accepts a decimal test-EQTY amount and counts newly earned credit in this invocation, excluding prior credit recovered on startup. Amounts use integer arithmetic, with precision from the advertised asset. Supply `--duration` with `--until` to enforce both bounds. Without either, mining defaults to five minutes. One CPU thread is the default; 1 through 256 threads and durations up to 24 hours are accepted. No daemon or automatic background startup exists.
+These production commands require the service to be deployed. `--amount` accepts a decimal test-EQTY amount and counts newly earned credit in this invocation, excluding prior credit recovered on startup. Amounts use integer arithmetic, with precision from the advertised asset. Supply `--duration` with `--amount` to enforce both bounds. Specify `--amount` to choose how much to earn; there is no implicit time limit. A duration-only run remains supported. `--until` remains a compatibility alias for `--amount`. One CPU thread is the default; 1 through 256 threads and durations up to 24 hours are accepted. No daemon or automatic background startup exists.
+
+A token target may span several automatic payouts and may exceed the single-payout maximum. Mining credits work in whole proofs, so an arbitrary target can be exceeded by less than one proof reward. The target measures earned credit, not confirmed receipt: credit below the payout minimum remains saved and pending transfers must still be followed to confirmation.
 
 Mining stops on the first duration/target/Ctrl-C condition. Pending HTTP outcomes are persisted before transmission and recovered next time. A slow network request can outlast the mining deadline only during initial session preparation, where requests have a 15-second timeout and transient reads have at most three retries. CPU workers stop when the mining invocation returns. Run `payout --wait 30s` to follow a payout for an additional explicit bound; without `--wait`, payout returns its current state immediately. A wait timeout leaves it pending and resumes the same intent next time. Automatic payouts are reconciled while mining continues within its original limits.
 

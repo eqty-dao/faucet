@@ -26,8 +26,8 @@
         <p class="quiet">No captcha, account or recipient private key. Test EQTY is not gas.</p>
       </div>
       <div class="terminal" aria-label="Bounded CLI example">
-        <div class="terminal-bar"><span>eqty-faucet</span><span>foreground · 1 CPU thread · 5 minutes</span></div>
-        <pre><code id="mine-command">eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --duration 5m --json</code></pre>
+        <div class="terminal-bar"><span>eqty-faucet</span><span>foreground · 1 CPU thread · 10 test EQTY</span></div>
+        <pre><code id="mine-command">eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10 --json</code></pre>
         <div class="terminal-bottom"><span>Replace the address with your public recipient.</span><button type="button" data-copy="mine-command">Copy command</button></div>
       </div>
     </section>
@@ -66,7 +66,7 @@ sudo apt install --only-upgrade eqty-faucet</code></pre><button type="button" da
     <section class="band"><div class="shell section">
       <p class="eyebrow">Predictable, bounded work</p><h2>Credit first. Verified transfers when ready.</h2>
       <div class="explain-grid">
-        <article><h3>CPU work, at your pace</h3><p>HashWX proof-of-work can use a full CPU core per thread while solving. Choose explicit thread and time limits. Small accepted proofs accrue credit; longer runs earn through additional proofs.</p><p>This page does no mining. Work helps control abuse; it does not fund the service through revenue mining.</p></article>
+        <article><h3>CPU work, at your pace</h3><p>HashWX proof-of-work can use a full CPU core per thread while solving. Choose a token target and CPU thread limit; add an optional time limit. Small accepted proofs accrue credit; longer runs earn through additional proofs.</p><p>This page does no mining. Work helps control abuse; it does not fund the service through revenue mining.</p></article>
         <article><h3>Keep your saved state</h3><p>The CLI saves a private session credential locally. Reuse it to resume earned credit after stopping or restarting. Deleting it loses access to that session, even if you still know the recipient address.</p><p>A treasury or maintenance pause preserves existing credit. The operator funds token inventory and outgoing native gas.</p></article>
         <article><h3>Pending means pending</h3><p>Read status or follow a payout within another explicit time bound. A transaction hash alone is not receipt of tokens. Only <code>confirmed</code> means the service verified the transfer and required finality.</p><pre><code id="status-command">eqty-faucet status --json
 eqty-faucet payout --wait 30s --json</code></pre><button type="button" data-copy="status-command">Copy status &amp; payout commands</button></article>
