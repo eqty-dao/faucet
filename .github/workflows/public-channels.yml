@@ -167,10 +167,32 @@ jobs:
       PPA_PREVIOUS_RUN: ${{ inputs.ppa_previous_run }}
       DEBIAN_FRONTEND: noninteractive
     steps:
+      # Use the cloud Ubuntu mirror also selected by GitHub-hosted Azure runners.
+      # Ubuntu archive signatures remain mandatory; Node supplies bootstrap TLS roots.
+      - name: Bootstrap authenticated Ubuntu HTTPS transport
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        with:
+          script: |
+            const fs = require('node:fs');
+            const tls = require('node:tls');
+            const path = '/etc/apt/sources.list.d/ubuntu.sources';
+            let sources = fs.readFileSync(path, 'utf8');
+            for (const host of ['archive.ubuntu.com', 'security.ubuntu.com']) {
+              const uri = 'http://' + host + '/ubuntu';
+              if (!sources.includes(uri)) throw new Error('Unexpected Ubuntu source: ' + host);
+              sources = sources.replaceAll(uri, 'https://azure.archive.ubuntu.com/ubuntu');
+            }
+            if (tls.rootCertificates.length === 0) throw new Error('Missing bundled CA roots');
+            fs.writeFileSync('/tmp/eqty-ci-apt-ca.pem', tls.rootCertificates.join('\n') + '\n');
+            fs.writeFileSync(path, sources);
+            fs.writeFileSync('/etc/apt/apt.conf.d/99eqty-ci-bootstrap-https',
+              'Acquire::https::CAInfo "/tmp/eqty-ci-apt-ca.pem";\n' +
+              'Acquire::https::Verify-Peer "true";\nAcquire::https::Verify-Host "true";\n');
       - name: Install verification tools from the Ubuntu archive
         run: |
-          apt-get update -qq
+          apt-get update -qq -o APT::Update::Error-Mode=any
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates python3 curl gpg git dpkg-dev
+          rm /etc/apt/apt.conf.d/99eqty-ci-bootstrap-https /tmp/eqty-ci-apt-ca.pem
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Pin the PPA archive signing key and repository
         run: |
