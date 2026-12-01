@@ -17,6 +17,8 @@ Read `/api/v1/status` and `/api/v1/assets` over HTTPS with a bounded timeout. Co
 
 Stop and report an unavailable service, different identity or unsupported asset. Keep existing credit/private state during pauses. A client preview or successful installation does not establish that the public faucet is funded and operational. Recipients need native gas separately to use received EQTY on-chain.
 
+Before starting work, read the [published operator policy](https://raw.githubusercontent.com/eqty-dao/faucet/main/docs/launch-policy.md) for global hourly/daily issuance limits, the outstanding-credit ceiling, payout/gas budgets and CPU calibration. These limits are shared across clients, not an allowance per wallet or session. Check that the documented policy version and reward/payout values match the live asset response; report a mismatch before computing. Capacity exhaustion can pause new work while existing credit remains saved.
+
 ## Install or update the client
 
 Use an already approved package manager. Request the required permission if installation changes need it; leave that step to the user when unavailable. The faucet requires only a recipient public address, never its private key or seed phrase.
