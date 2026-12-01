@@ -1,6 +1,6 @@
 # Service delivery and deployment
 
-The Linux service is delivered separately from the native client archives, from the same monorepo revision. Version 0.1.3 is the candidate for the integrated release; existing immutable releases and tags remain unchanged. Publishing the candidate and activating production issuance are separate launch gates.
+The Linux service is delivered separately from the native client archives, from the same monorepo revision. The workspace version and immutable release tag identify each paired service/client release. Publishing a release and activating production issuance are separate launch gates.
 
 ## Exact source and image
 

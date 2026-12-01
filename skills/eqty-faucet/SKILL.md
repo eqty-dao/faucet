@@ -17,6 +17,8 @@ Read `/api/v1/status` and `/api/v1/assets` over HTTPS with a bounded timeout. Co
 
 Stop and report an unavailable service, different identity or unsupported asset. Keep existing credit/private state during pauses. A client preview or successful installation does not establish that the public faucet is funded and operational. Recipients need native gas separately to use received EQTY on-chain.
 
+Before starting work, read the [published operator policy](https://raw.githubusercontent.com/eqty-dao/faucet/main/docs/launch-policy.md) for global hourly/daily issuance limits, the outstanding-credit ceiling, payout/gas budgets and CPU calibration. These limits are shared across clients, not an allowance per wallet or session. Check that the documented policy version and reward/payout values match the live asset response; report a mismatch before computing. Capacity exhaustion can pause new work while existing credit remains saved.
+
 ## Install or update the client
 
 Use an already approved package manager. Request the required permission if installation changes need it; leave that step to the user when unavailable. The faucet requires only a recipient public address, never its private key or seed phrase.
@@ -49,7 +51,22 @@ scoop update
 scoop update eqty-faucet
 ```
 
-Homebrew and Scoop verify the selected archive's SHA256 through committed metadata. The Ubuntu amd64 channel is `ppa:arnolddaniels/eqty-faucet`; public PPA installation is still awaiting publication verification. Use it only after the [release guide](https://github.com/eqty-dao/faucet/blob/main/docs/releases.md) records that gate as passed. There is no Ubuntu ARM64 PPA.
+Ubuntu 24.04 or 26.04, amd64, using an approved administrator for repository and package changes:
+
+```sh
+sudo add-apt-repository ppa:arnolddaniels/eqty-faucet
+sudo apt update
+sudo apt install eqty-faucet
+```
+
+Updates:
+
+```sh
+sudo apt update
+sudo apt install --only-upgrade eqty-faucet
+```
+
+If `add-apt-repository` is unavailable, have the approved administrator install Ubuntu's `software-properties-common` package. Homebrew and Scoop verify archive SHA256 through committed metadata; APT verifies signed repository metadata and package hashes. Check the [release guide](https://github.com/eqty-dao/faucet/blob/main/docs/releases.md) for verified channel versions before selecting an installation route. There is no Ubuntu ARM64 PPA.
 
 For Linux x86-64/ARM64 or manual installs, select an immutable versioned archive matching the OS/CPU from [GitHub Releases](https://github.com/eqty-dao/faucet/releases). Download its `SHA256SUMS` from the same version. Before extracting or executing, compare the selected archive with its exact entry using `sha256sum` on Linux, `shasum -a 256` on macOS, or `Get-FileHash -Algorithm SHA256` on Windows. The filename, version and digest must all match. Where GitHub CLI is available, also verify provenance with `gh attestation verify ARCHIVE --repo eqty-dao/faucet --signer-workflow eqty-dao/faucet/.github/workflows/release.yml`. Stop on any mismatch. These archives contain the executable; no downloaded installation script is required. See the release's `SOURCE.txt` and notices for corresponding source and licenses.
 

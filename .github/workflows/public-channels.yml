@@ -14,6 +14,10 @@ on:
         type: string
         description: 'Published Debian packaging revision, independent of the client version'
         default: '1'
+      ppa_previous_run:
+        type: string
+        description: 'Optional successful PPA run containing an older signed baseline for this Ubuntu series'
+        default: ''
   push:
     branches: [main]
     paths: ['Formula/**', 'bucket/**', '.github/workflows/public-channels.yml']
@@ -148,6 +152,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.channel == 'ppa'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     container:
       image: ${{ inputs.ubuntu_series == 'noble' && 'ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b' || 'ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db' }}
     env:
@@ -157,11 +164,13 @@ jobs:
       RUSTC: /usr/bin/rustc-1.97
       RUSTDOC: /usr/bin/rustdoc-1.97
       EQTY_FAUCET_TEST_BINARY: /usr/bin/eqty-faucet
+      PPA_PREVIOUS_RUN: ${{ inputs.ppa_previous_run }}
+      DEBIAN_FRONTEND: noninteractive
     steps:
       - name: Install verification tools from the Ubuntu archive
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates python3 curl gpg git
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates python3 curl gpg git dpkg-dev
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - name: Pin the PPA archive signing key and repository
         run: |
@@ -169,6 +178,8 @@ jobs:
           import json, os, pathlib, re, subprocess, urllib.request
           revision = os.environ['DEBIAN_REVISION']
           assert re.fullmatch(r'[1-9][0-9]*', revision), 'Invalid Debian packaging revision'
+          previous = os.environ['PPA_PREVIOUS_RUN']
+          assert not previous or re.fullmatch(r'[1-9][0-9]*', previous), 'Invalid baseline run ID'
           api = 'https://api.launchpad.net/devel/~arnolddaniels/+archive/ubuntu/eqty-faucet'
           with urllib.request.urlopen(api + '?ws.op=getSigningKeyData&ws.size=100', timeout=30) as response:
               key = json.load(response)
@@ -189,10 +200,24 @@ jobs:
               output.write('CLIENT_VERSION=' + version + '\n')
               output.write('PACKAGE_VERSION=' + version + '-' + revision + '~' + os.environ['SERIES'] + '1\n')
           PY
-      - name: Install and update the actual PPA package
+      - if: inputs.ppa_previous_run != ''
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: eqty-faucet-ppa-baseline-${{ env.SERIES }}
+          path: ppa-previous
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.ppa_previous_run }}
+      - if: inputs.ppa_previous_run != ''
+        name: Install the older public package through its signed APT snapshot
+        run: python3 scripts/ppa-baseline.py install --directory ppa-previous --series "$SERIES" --version "$CLIENT_VERSION" --github-env "$GITHUB_ENV"
+      - name: Install or upgrade the actual PPA package
         run: |
           apt-get update -o APT::Update::Error-Mode=any
-          apt-get -o 'Dpkg::Options::=--path-include=/usr/share/doc/eqty-faucet/*' install -y "eqty-faucet=$PACKAGE_VERSION"
+          if test -n "$PPA_PREVIOUS_RUN"; then
+            apt-get -o 'Dpkg::Options::=--path-include=/usr/share/doc/eqty-faucet/*' install -y --only-upgrade "eqty-faucet=$PACKAGE_VERSION"
+          else
+            apt-get -o 'Dpkg::Options::=--path-include=/usr/share/doc/eqty-faucet/*' install -y "eqty-faucet=$PACKAGE_VERSION"
+          fi
           apt-get install -y --only-upgrade "eqty-faucet=$PACKAGE_VERSION"
           test "$(dpkg-query -W -f='${Version}' eqty-faucet)" = "$PACKAGE_VERSION"
           test "$(eqty-faucet --version)" = "eqty-faucet $CLIENT_VERSION"
@@ -227,3 +252,16 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get build-dep -y "eqty-faucet=$PACKAGE_VERSION"
           cd "ppa-source/eqty-faucet-$CLIENT_VERSION"
           /usr/bin/cargo-1.97 test --offline --locked -p eqty-faucet --test headless
+      - if: inputs.ppa_previous_run != ''
+        name: Verify private state and credit across the actual APT upgrade
+        run: |
+          cd "ppa-source/eqty-faucet-$CLIENT_VERSION"
+          /usr/bin/cargo-1.97 test --offline --locked -p eqty-faucet --test headless -- --ignored
+      - name: Preserve the signed public baseline for the next release
+        run: python3 scripts/ppa-baseline.py capture --directory ppa-baseline --series "$SERIES" --version "$CLIENT_VERSION" --package-version "$PACKAGE_VERSION"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: eqty-faucet-ppa-baseline-${{ env.SERIES }}
+          path: ppa-baseline
+          if-no-files-found: error
+          retention-days: 30

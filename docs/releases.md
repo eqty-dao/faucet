@@ -67,11 +67,15 @@ After the owner/PPA, imported signing key, upload transport and Launchpad permis
 After Launchpad publishes the package indexes, verify each series through native amd64 CI:
 
 ```sh
-gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=noble --field debian_revision=2
-gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=resolute --field debian_revision=2
+gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=noble --field debian_revision=1
+gh workflow run public-channels.yml --field channel=ppa --field ubuntu_series=resolute --field debian_revision=1
 ```
 
 This reads the public archive key from Launchpad and requires its pinned fingerprint, installs through normal signed APT, runs the initial-version update check, retrieves the signed source package, compares its complete orig archive and source identity with the GitHub release, and tests the actual PPA-installed CLI against the local HTTP fixture. Unpublished indexes, unavailable packages or failed signature checks fail the job. It does not retry Launchpad builds or disable APT verification. The package version is pinned to the current client version and the explicitly selected Debian revision for the selected series; the input defaults to revision 1 for a new upstream release.
+
+A same-version update is not an upgrade test. Each successful PPA run preserves an artifact named `eqty-faucet-ppa-baseline-SERIES`: the original signed `InRelease`, authenticated amd64 indexes and the exact public package. `scripts/ppa-baseline.py` verifies the archive key, signature and SHA256 chain before capture or reuse. The snapshot retains normal by-hash paths and original metadata; no publisher key, regenerated signature or relaxed APT trust setting is involved.
+
+For the next published version, add `--field ppa_previous_run=PREVIOUS_SUCCESSFUL_RUN_ID` using a prior run for that same Ubuntu series. The workflow downloads that immutable artifact, installs the older package through normal signed APT from the retained snapshot, removes the temporary snapshot source, and upgrades through the live PPA. It retains the old executable and exercises private-state/credit recovery across the actual old/new CLI versions. Both versions must differ and the baseline must be older. Artifacts expire after 30 days; preserve a valid baseline before publication of a new version supersedes the older index. A successful snapshot installation alone does not establish that the newer public package is available or that an upgrade passed.
 
 See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/user/how-to/packaging/build-deb-packages-in-launchpad/) for signing-key/account setup.
 
@@ -79,7 +83,7 @@ See [Launchpad's source-package instructions](https://ubuntu.com/docs/launchpad/
 
 Version `0.1.3` is published from source revision `d59a54447cf56b197be4f9ce4cc58a493322e848`. The complete [tagged client workflow](https://github.com/eqty-dao/faucet/actions/runs/46602878692) passed and published the native archives, source, checksums and signed provenance. The source archive SHA256 is `2af30c0a63715a255a0fce2b43b04547b7fc3a9cba19c51104cc7644e55aab04`, identical to the corresponding-source archive inside the deployed 0.1.3 service image. All four public Rust crates are available at 0.1.3 with matching registry checksums and clean VCS identity.
 
-The Homebrew and Scoop definitions are exact attested copies from that release. Their public installation/upgrade workflows and Ubuntu PPA publication remain acceptance gates until recorded as verified. Version 0.1.2's incomplete client release was canceled; its tag and already-published protocol/PoW crates remain unchanged.
+The Homebrew and Scoop definitions are exact attested copies from that release. Actual public [installation/update](https://github.com/eqty-dao/faucet/actions/runs/46634971839) and [version-to-version upgrade](https://github.com/eqty-dao/faucet/actions/runs/46634975090) succeeded on macOS ARM64, macOS Intel and Windows x64. Native Launchpad builds for [Ubuntu 24.04](https://launchpad.net/~arnolddaniels/+archive/ubuntu/eqty-faucet/+build/34039025) and [Ubuntu 26.04](https://launchpad.net/~arnolddaniels/+archive/ubuntu/eqty-faucet/+build/34039031) succeeded; publication and signed APT acceptance remain open. Version 0.1.2's incomplete client release was canceled; its tag and already-published protocol/PoW crates remain unchanged.
 
 ## Published client preview
 
@@ -91,6 +95,6 @@ The Ubuntu publisher is `arnolddaniels`, PPA `eqty-faucet`, signing fingerprint 
 
 ## Remaining publication gates
 
-- Validate signed Debian source uploads for a confirmed Launchpad owner/PPA. Verify native amd64 Launchpad builds and actual PPA installation/upgrade.
-- Verify public Homebrew and Scoop installation/update runs against the actual release URLs, including the explicit upgrade job after the `0.1.1` patch release is published. An initial-version no-op update does not establish version-to-version behavior.
+- Verify public signed APT installation/source identity for both Ubuntu series, preserve their authenticated baselines, and execute actual version-to-version PPA upgrades for the next release.
+- Complete paired patch release `0.1.4`, including its final service/client provenance, public package metadata and post-deployment checks. It is not published by this documentation change.
 - Keep final live service receipt verification in EQFAUCET-6. Releasing a client does not prove a funded faucet exists.

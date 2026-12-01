@@ -8,7 +8,7 @@ Availability, reward, difficulty, payout bounds and policy version come from sam
 
 The token identity shown as the intended deployment is chain 84532, contract `0x24159513a74ca294f5367764557438d318eb7ffe`, symbol EQTY and 18 decimals. Economic policy numbers are never copied into HTML. An unfunded local fixture stays paused. Public domain/TLS and final live token/installation acceptance belong to EQFAUCET-6; this page source does not establish a deployed service.
 
-Homebrew and Scoop examples match the monorepo formula/bucket paths and immutable public archives. Their metadata checks archive SHA256. The Ubuntu PPA is explicitly pending publication verification, with no working-install claim. Manual archive verification and provenance instructions are in the skill, alongside OS/CPU selection, bounded execution, resume, JSON and exit-code handling. Rust library and source/API/license links are directly discoverable.
+Homebrew and Scoop examples match the monorepo formula/bucket paths and immutable public archives. Their metadata checks archive SHA256. Ubuntu APT examples use the signed amd64 PPA for 24.04 and 26.04, with repository changes requiring an approved administrator. The release guide records verified channel versions independently of the embedded page. Manual archive verification and provenance instructions are in the skill, alongside OS/CPU selection, bounded execution, resume, JSON and exit-code handling. Rust library and source/API/license links are directly discoverable.
 
 Local checks:
 
