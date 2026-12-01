@@ -182,7 +182,7 @@ jobs:
     container: ${{ matrix.image }}
     timeout-minutes: 30
     steps:
-      # Use the kernel.org Ubuntu mirror when Canonical archive hosts are unavailable.
+      # Use the cloud Ubuntu mirror also selected by GitHub-hosted Azure runners.
       # Ubuntu archive signatures remain mandatory; Node supplies bootstrap TLS roots.
       - name: Bootstrap authenticated Ubuntu HTTPS transport
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
@@ -195,7 +195,7 @@ jobs:
             for (const host of ['archive.ubuntu.com', 'security.ubuntu.com']) {
               const uri = 'http://' + host + '/ubuntu';
               if (!sources.includes(uri)) throw new Error('Unexpected Ubuntu source: ' + host);
-              sources = sources.replaceAll(uri, 'https://mirrors.edge.kernel.org/ubuntu');
+              sources = sources.replaceAll(uri, 'https://azure.archive.ubuntu.com/ubuntu');
             }
             if (tls.rootCertificates.length === 0) throw new Error('Missing bundled CA roots');
             fs.writeFileSync('/tmp/eqty-ci-apt-ca.pem', tls.rootCertificates.join('\n') + '\n');
