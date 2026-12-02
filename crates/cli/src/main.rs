@@ -95,7 +95,9 @@ async fn main() {
     let json_output = mode::use_json(arguments.json, arguments.human, terminal, |key| {
         std::env::var_os(key)
     });
-    let interactive = terminal && std::env::var("TERM").as_deref() != Ok("dumb");
+    let interactive = terminal
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+        && mode::ansi_supported(cfg!(windows), |key| std::env::var_os(key));
     let color = interactive && std::env::var_os("NO_COLOR").is_none();
     let columns = std::env::var("COLUMNS")
         .ok()

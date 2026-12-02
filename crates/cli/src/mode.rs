@@ -28,6 +28,16 @@ pub fn use_json(
         })
 }
 
+pub fn ansi_supported(windows: bool, environment: impl Fn(&str) -> Option<OsString>) -> bool {
+    if !windows {
+        return true;
+    }
+    // Unknown legacy Windows consoles get readable plain text rather than raw escape codes.
+    ["WT_SESSION", "ANSICON", "TERM"]
+        .iter()
+        .any(|key| environment(key).is_some_and(|value| !value.is_empty()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -56,5 +66,14 @@ mod tests {
     fn explicit_flags_override_environment_and_redirection() {
         assert!(!use_json(false, true, false, |_| Some("1".into())));
         assert!(use_json(true, false, true, |_| None));
+    }
+
+    #[test]
+    fn legacy_windows_consoles_use_plain_text() {
+        assert!(ansi_supported(false, |_| None));
+        assert!(!ansi_supported(true, |_| None));
+        for key in ["WT_SESSION", "ANSICON", "TERM"] {
+            assert!(ansi_supported(true, |name| (name == key).then(|| "enabled".into())));
+        }
     }
 }
