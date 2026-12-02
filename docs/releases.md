@@ -16,6 +16,32 @@ Release actions and Ubuntu build images are pinned by digest/commit. Tag runs at
 
 Configure a protected `client-release` GitHub environment and tag protections before the first public tag. GitHub publication does not require channel publishing secrets or variables. GitHub release uploads and provenance use the workflow's scoped `GITHUB_TOKEN`/OIDC, not a stored personal token.
 
+## Crates.io trusted publishing
+
+After the tagged GitHub release succeeds, the `crates` job in `release.yml` publishes `eqty-faucet-protocol`, `eqty-faucet-pow`, `eqty-faucet-client`, then `eqty-faucet`. It uses the exact clean tagged revision and the pinned Rust toolchain. Pull requests, branch pushes and manual rehearsals cannot invoke this job. The service remains container-only.
+
+Before the next release, a crate owner must open **Settings → Trusted Publishing → Add → GitHub** for each existing crate:
+
+- [eqty-faucet-protocol](https://crates.io/crates/eqty-faucet-protocol/settings)
+- [eqty-faucet-pow](https://crates.io/crates/eqty-faucet-pow/settings)
+- [eqty-faucet-client](https://crates.io/crates/eqty-faucet-client/settings)
+- [eqty-faucet](https://crates.io/crates/eqty-faucet/settings)
+
+Use the same values for all four:
+
+| Field | Value |
+| --- | --- |
+| Repository owner | `eqty-dao` |
+| Repository name | `faucet` |
+| Workflow filename | `release.yml` |
+| Environment name | `client-release` |
+
+The workflow filename is just `release.yml`, without `.github/workflows/`. The environment must match exactly even though crates.io labels the field optional. Keep the existing GitHub `client-release` environment and tag protection rules. No permanent crates.io API token or GitHub registry secret is required: the pinned `rust-lang/crates-io-auth-action` exchanges the job's OIDC identity for a short-lived token and revokes it at job completion. See the [official configuration guide](https://crates.io/docs/trusted-publishing).
+
+Each crate upload happens once per job attempt. Successful uploads are checked against the public registry checksum, package name/version and clean VCS source revision/path. On a partial failure, reconcile the registry state and rerun only the `crates` job. It verifies all existing versions before uploading anything, skips versions with matching identity, and fails on mismatches, yanked versions or registry errors. An unsuccessful upload is never blindly retried within the job. The GitHub release can already be public if crate publication fails; do not move its tag or overwrite its assets.
+
+This applies to new tags containing the workflow change. Rerunning an older tag such as `v0.1.6` uses its original workflow and will not add this job. No old tag is modified or retroactively published by this change. A successful real OIDC publication can only be verified after all four trusted publishers are configured and a new release is made.
+
 ## Homebrew and Scoop
 
 Keep the generated `Formula/eqty-faucet.rb` and `bucket/eqty-faucet.json` in this monorepo. Once a release is published, review the release-generated files and commit them to these paths on `main`. That metadata commit points to the original tested source revision in `release.json`; it does not rebuild the binaries. Never insert placeholder checksums or expose manifests before their immutable archive URLs exist.
