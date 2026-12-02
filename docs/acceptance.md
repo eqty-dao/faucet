@@ -1,6 +1,20 @@
 # Pilot acceptance
 
-The 0.1.4 pilot is deployed at [faucet.eqty.me](https://faucet.eqty.me). The Rust service, reusable Rust client library, headless CLI, agent skill and public explanation/status page have completed their launch checks. On 2026-12-01 the operator explicitly deferred the remaining Launchpad/PPA work; it remains open in EQFAUCET-7 and is not reported as complete.
+The pilot is deployed at [faucet.eqty.me](https://faucet.eqty.me). The Rust service, reusable Rust client library, headless CLI, agent skill and public explanation/status page have completed their launch checks. On 2026-12-01 the operator explicitly deferred the remaining Launchpad/PPA work; it remains open in EQFAUCET-7 and is not reported as complete.
+
+## Current patch: 0.1.5
+
+Release 0.1.5 identifies source `cc5da7d612e8877621d9ab76d01efefb73cdb6a7`. Its corresponding-source SHA256 is `d7e695d185d1874e22c985a02e51137e7b393aad9e2e6393d6629d7b4f4f7506`, byte-identical in the public client release and deployed service. The service image is `sha256:b08a67a4895bbb12a8e3ab72fa2c32f58fb30f41ceddced02671e57348e2513b`.
+
+[Exact source CI](https://github.com/eqty-dao/faucet/actions/runs/46771618933), the [native release and all package-manager rehearsals](https://github.com/eqty-dao/faucet/actions/runs/46771701043), and [service image/deployment](https://github.com/eqty-dao/faucet/actions/runs/46771701069) passed. All ten immutable public release assets and the deployed image manifest were checked against hosted-workflow provenance, tag and source identity. The four public Rust crates also identify the same clean source. The Homebrew/Scoop definitions are exact copies of the release-generated metadata.
+
+Policy version 2 raises the maximum single payout to 1,000 test EQTY. Minimum/automatic payouts remain 10; issuance, liability and gas budgets are unchanged. The primary CLI mining input is `--amount`; `--until` remains compatible and `--duration` supplies an optional time ceiling. Targets count fresh earned credit, excluding recovered pending work and previous credit, and do not by themselves establish a confirmed transfer.
+
+A registry-installed CLI 0.1.5 resumed the earlier real paid session. A temporary treasury-availability response safely retained pending work; the explicit bounded resume first recovered its 0.25-EQTY proof, then earned the fresh `--amount 0.25` target. Total new accepted credit across those attempts was 0.5 EQTY, without another payout. Historical confirmed receipts remain intact. Approved policy and backing checks are active; the Hub, Caddy and PostgreSQL were not restarted by the application deployment.
+
+The actual HTTPS page was checked at 320, 390 and 1440 pixels: mobile shows macOS/Windows/Linux logos without terminal/install commands, desktop retains all eight working copy controls, and both layouts have no horizontal overflow or JavaScript errors. Session and payout explanations link to the detailed guides. Launchpad/PPA remains deferred; no 0.1.5 upload or public PPA upgrade is claimed.
+
+## Initial pilot evidence
 
 ## Release identity and installation
 
