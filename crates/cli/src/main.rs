@@ -1,11 +1,14 @@
+mod mode;
+mod output;
+
 use clap::{Parser, Subcommand};
 use eqty_faucet_client::{
     CancellationToken, ClientError, Event, FaucetClient, MiningOptions, StateStore,
 };
 use eqty_faucet_protocol::{Address, Amount, DEFAULT_ENDPOINT};
-use serde_json::json;
+use output::Output;
 use std::{
-    io::{self, Write},
+    io::{self, IsTerminal},
     path::PathBuf,
     time::Duration,
 };
@@ -27,9 +30,17 @@ struct Arguments {
     #[arg(
         long,
         global = true,
-        help = "Emit newline-delimited JSON events on stdout"
+        conflicts_with = "human",
+        help = "Force newline-delimited JSON (automatic for agents and redirected output)"
     )]
     json: bool,
+    #[arg(
+        long,
+        global = true,
+        conflicts_with = "json",
+        help = "Force readable output, including when piped or run by an agent"
+    )]
+    human: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -80,83 +91,46 @@ fn parse_duration(input: &str) -> Result<Duration, String> {
 #[tokio::main]
 async fn main() {
     let arguments = Arguments::parse();
-    let json_output = arguments.json;
-    if let Err(error) = run(arguments).await {
-        if json_output {
-            let _ = output(
-                &json!({"event":"error","exit_code":error.exit_code(),"message":error.to_string()}),
-            );
-        } else {
-            eprintln!("{error}");
+    let terminal = io::stdout().is_terminal();
+    let json_output = mode::use_json(arguments.json, arguments.human, terminal, |key| {
+        std::env::var_os(key)
+    });
+    let interactive = terminal
+        && std::env::var("TERM").as_deref() != Ok("dumb")
+        && mode::ansi_supported(cfg!(windows), |key| std::env::var_os(key));
+    let color = interactive && std::env::var_os("NO_COLOR").is_none();
+    let columns = std::env::var("COLUMNS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(80);
+    let output = Output::new(json_output, io::stdout(), interactive, color, columns);
+    let result = {
+        let operation = run(arguments, &output);
+        tokio::pin!(operation);
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        loop {
+            tokio::select! {
+                result = &mut operation => break result,
+                _ = interval.tick() => {
+                    if let Err(error) = output.tick() { break Err(error); }
+                }
+            }
         }
+    };
+    if let Err(error) = result.and_then(|_| output.complete()) {
+        output.error(&error);
         std::process::exit(error.exit_code());
     }
 }
 
-async fn run(arguments: Arguments) -> Result<(), ClientError> {
+async fn run(arguments: Arguments, output: &Output<impl io::Write>) -> Result<(), ClientError> {
+    output.start()?;
     let directory = match arguments.state_dir {
         Some(path) => path,
         None => StateStore::default_directory()?,
     };
     let mut client = FaucetClient::open(&arguments.endpoint, &directory)?;
-    let mut emit = |event: Event| -> Result<(), ClientError> {
-        if arguments.json {
-            output(&event)?;
-        } else {
-            match event {
-                Event::Configured {
-                    asset,
-                    recipient,
-                    threads,
-                } => {
-                    eprintln!(
-                        "{} on {} (chain {}), contract {}, decimals {}, recipient {}",
-                        asset.symbol,
-                        asset.network,
-                        asset.chain_id,
-                        asset.token,
-                        asset.decimals,
-                        recipient
-                    );
-                    eprintln!(
-                        "Reward {} test EQTY/proof; difficulty {}; minimum payout {} test EQTY; {} CPU thread(s).",
-                        asset.reward.format_tokens(asset.decimals)?,
-                        asset.difficulty,
-                        asset.min_payout.format_tokens(asset.decimals)?,
-                        threads
-                    );
-                }
-                Event::Credited {
-                    credited,
-                    duplicate,
-                    balance,
-                } => eprintln!(
-                    "Accepted {credited} base units (recovered duplicate: {duplicate}); available {} base units.",
-                    balance.available
-                ),
-                Event::Payout {
-                    payout,
-                    explorer_links,
-                } => {
-                    eprintln!(
-                        "Payout {}: {:?}, amount {} base units.",
-                        payout.id, payout.state, payout.amount
-                    );
-                    for hash in payout.transaction_hashes {
-                        eprintln!("Transaction: {hash}");
-                    }
-                    for link in explorer_links {
-                        eprintln!("Explorer: {link}");
-                    }
-                }
-                Event::Stopped { summary } => eprintln!(
-                    "Stopped: {:?}; earned {} base units this run. Accepted credit remains saved.",
-                    summary.reason, summary.earned_this_run
-                ),
-            }
-        }
-        Ok(())
-    };
+    let mut emit = |event: Event| output.event(event);
     match arguments.command {
         Command::Mine {
             network,
@@ -173,6 +147,10 @@ async fn run(arguments: Arguments) -> Result<(), ClientError> {
                 .map_err(|_| {
                     ClientError::Configuration("invalid token target or excess decimal precision")
                 })?;
+            output.set_limits(until, duration);
+            if !output.is_json() {
+                output.set_balance(&client.status().await?.balance);
+            }
             let cancel = CancellationToken::new();
             let signal_cancel = cancel.clone();
             let signal = tokio::spawn(async move {
@@ -196,21 +174,8 @@ async fn run(arguments: Arguments) -> Result<(), ClientError> {
         }
         Command::Status => {
             let status = client.status().await?;
-            if arguments.json {
-                output(&json!({"event":"status","status":status}))?;
-            } else {
-                println!(
-                    "Available: {} test EQTY; reserved: {}; paid: {}",
-                    status
-                        .balance
-                        .available
-                        .format_tokens(status.asset.decimals)?,
-                    status
-                        .balance
-                        .reserved
-                        .format_tokens(status.asset.decimals)?,
-                    status.balance.paid.format_tokens(status.asset.decimals)?
-                );
+            output.status(&status)?;
+            if !output.is_json() {
                 for payout in status.pending_payouts {
                     let explorer_links = client.explorer_links(&payout)?;
                     emit(Event::Payout {
@@ -221,6 +186,8 @@ async fn run(arguments: Arguments) -> Result<(), ClientError> {
             }
         }
         Command::Payout { amount, wait } => {
+            output.set_asset(client.asset()?);
+            output.waiting_for_payout();
             let decimals = client.asset()?.decimals;
             let amount = amount
                 .as_deref()
@@ -244,13 +211,5 @@ async fn run(arguments: Arguments) -> Result<(), ClientError> {
             }
         }
     }
-    Ok(())
-}
-
-fn output(value: &impl serde::Serialize) -> Result<(), ClientError> {
-    let mut stdout = io::stdout().lock();
-    serde_json::to_writer(&mut stdout, value).map_err(|_| ClientError::InvalidResponse)?;
-    writeln!(stdout)?;
-    stdout.flush()?;
     Ok(())
 }

@@ -27,7 +27,7 @@
       </div>
       <div class="terminal" aria-label="Bounded CLI example">
         <div class="terminal-bar"><span>eqty-faucet</span><span>foreground · 1 CPU thread · 10 test EQTY</span></div>
-        <pre><code id="mine-command">eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10 --json</code></pre>
+        <pre><code id="mine-command">eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10</code></pre>
         <div class="terminal-bottom"><span>Replace the address with your public recipient.</span><button type="button" data-copy="mine-command">Copy command</button></div>
       </div>
     </section>
@@ -78,8 +78,8 @@ sudo apt install --only-upgrade eqty-faucet</code></pre><button type="button" da
       <div class="explain-grid">
         <article><h3>Choose your goal</h3><p>Tell the CLI how much test EQTY you want to earn. Choose your CPU thread count and, optionally, a time limit. Small rewards add up as your computer completes proofs.</p></article>
         <article><h3>Pick up where you left off</h3><p>The CLI saves your session and earned credit. Stop whenever you like and continue later from the same computer and session.</p></article>
-        <article><h3>Follow your payout</h3><p>The client automatically requests a payout when your credit reaches the payout threshold. Track the transfer in the CLI or follow its block explorer link to your wallet.</p><pre class="desktop-command"><code id="status-command">eqty-faucet status --json
-eqty-faucet payout --wait 30s --json</code></pre><button class="desktop-command" type="button" data-copy="status-command">Copy status &amp; payout commands</button></article>
+        <article><h3>Follow your payout</h3><p>The client automatically requests a payout when your credit reaches the payout threshold. Track the transfer in the CLI or follow its block explorer link to your wallet.</p><pre class="desktop-command"><code id="status-command">eqty-faucet status
+eqty-faucet payout --wait 30s</code></pre><button class="desktop-command" type="button" data-copy="status-command">Copy status &amp; payout commands</button></article>
       </div>
     </div></section>
 

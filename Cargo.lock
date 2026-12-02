@@ -1630,7 +1630,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "clap",
  "eqty-faucet-client",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-client"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "axum",
  "directories",
@@ -1665,7 +1665,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-pow"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "cc",
  "eqty-faucet-protocol",
@@ -1677,7 +1677,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-protocol"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "hex",
  "serde",
@@ -1689,7 +1689,7 @@ dependencies = [
 
 [[package]]
 name = "eqty-faucet-service"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "alloy",
  "axum",

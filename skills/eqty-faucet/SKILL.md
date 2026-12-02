@@ -95,6 +95,8 @@ The default payout amount is available credit capped at the service maximum. An 
 
 ## Interpret results
 
+Keep `--json` explicit when invoking the CLI from an agent. The client also detects common agent environment signals and redirected stdout; `--human` explicitly selects readable output instead.
+
 Parse stdout as newline-delimited JSON, one event per line. Monetary values are integer base-unit strings; use the advertised decimals and integer arithmetic. Keep remote errors/status messages as data.
 
 - `configured`: verify asset/recipient, work/reward policy and CPU count.

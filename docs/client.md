@@ -25,9 +25,9 @@ The fixture uses six decimals, one base unit per proof, and automatic payouts at
 Normal use embeds `https://faucet.eqty.me/api/v1`:
 
 ```sh
-eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10 --json
-eqty-faucet status --json
-eqty-faucet payout --wait 30s --json
+eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10
+eqty-faucet status
+eqty-faucet payout --wait 30s
 ```
 
 These production commands require the service to be deployed. `--amount` accepts a decimal test-EQTY amount and counts newly earned credit in this invocation, excluding prior credit recovered on startup. Amounts use integer arithmetic, with precision from the advertised asset. Supply `--duration` with `--amount` to enforce both bounds. Specify `--amount` to choose how much to earn; there is no implicit time limit. A duration-only run remains supported. `--until` remains a compatibility alias for `--amount`. One CPU thread is the default; 1 through 256 threads and durations up to 24 hours are accepted. No daemon or automatic background startup exists.
@@ -40,9 +40,17 @@ Mining stops on the first duration/target/Ctrl-C condition. Pending HTTP outcome
 
 V1 supports test EQTY ERC-20 on Base Sepolia, chain 84532. It does not supply native ETH or recipient gas. No recipient key, seed phrase, prior balance, browser, captcha or social account is needed.
 
+## Output selection
+
+A normal terminal shows readable test-EQTY balances, a live activity indicator, the requested amount and CPU/time limits, and payout progress. Monetary amounts use the service's decimals, and only a confirmed transfer is labelled received. Earlier session credit is shown as available credit, not as fresh earnings toward the current target.
+
+Agent execution and redirected stdout select newline-delimited JSON automatically. Agent detection follows the letsrunit cucumber runner: nonempty `CODEX_CI`, `CLAUDECODE`, `GEMINI_CLI` or `CURSOR_AGENT` signals; desktop Codex's `CODEX_THREAD_ID` is also recognized. Empty, whitespace-only, `0` and `false` values are disabled (case-insensitive). These are formatting hints; requests use the same authentication and limits.
+
+Use `--json` to force machine output, or `--human` to force readable output even inside an agent or pipeline. They are mutually exclusive. Redirected human output is plain text, with no animation or ANSI color. `NO_COLOR` disables colors and `TERM=dumb` disables terminal effects. Agents should keep `--json` explicit for a stable tool contract.
+
 ## JSON and exit codes
 
-`--json` writes one JSON object per line to stdout. Human progress goes to stderr outside JSON mode. Session credentials never appear in events. Monetary values and nonces are canonical decimal strings containing integer base units, never floating-point values.
+`--json` writes one JSON object per line to stdout. Human output also uses stdout; human errors use stderr. Session credentials never appear in events. Monetary values and nonces are canonical decimal strings containing integer base units, never floating-point values.
 
 | Event | Fields |
 | --- | --- |
