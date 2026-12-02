@@ -1,26 +1,26 @@
 class EqtyFaucet < Formula
   desc "Headless CPU proof-of-work client for the test-EQTY faucet"
   homepage "https://github.com/eqty-dao/faucet"
-  version "0.1.4"
+  version "0.1.5"
   license all_of: ["MIT", "LGPL-3.0-or-later"]
   on_macos do
     on_arm do
-      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.4/eqty-faucet-0.1.4-aarch64-apple-darwin.tar.gz"
-      sha256 "bdb32605ee7f35126bc8c376a223808b6bfd3d4fe7ece36bde48e26ba8420c04"
+      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.5/eqty-faucet-0.1.5-aarch64-apple-darwin.tar.gz"
+      sha256 "cee79043bfa354c28f155b4e475144e62c06c1d8a8e416aa0c7537512a159877"
     end
     on_intel do
-      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.4/eqty-faucet-0.1.4-x86_64-apple-darwin.tar.gz"
-      sha256 "05b76221cb6789106dcf7c2deb2a8ee656bacc22fb107f42bb5e6f9fc029ef8d"
+      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.5/eqty-faucet-0.1.5-x86_64-apple-darwin.tar.gz"
+      sha256 "621a76b886435456fbb6bcd10aea15c4940c8bc0b5593da6f450df6952b173f4"
     end
   end
   on_linux do
     on_arm do
-      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.4/eqty-faucet-0.1.4-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "53c37172a13bfc2a0b92b11a2d47d1c34aaa0e76cba010eac82be2dc827e2862"
+      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.5/eqty-faucet-0.1.5-aarch64-unknown-linux-gnu.tar.gz"
+      sha256 "6d9dd26e158795ad31d218c562f68378fd9b61ad20586eec6436d1fdc1a3cd1b"
     end
     on_intel do
-      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.4/eqty-faucet-0.1.4-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "ea3f7dfc415210a41b7dcdef29dc0357ece461cf2b1a0314352397708e188d5d"
+      url "https://github.com/eqty-dao/faucet/releases/download/v0.1.5/eqty-faucet-0.1.5-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "28a6dee0a1bcd389b4b3a1b098941d2acbe9025195bb201e0287af3af56c0622"
     end
   end
 
@@ -31,6 +31,6 @@ class EqtyFaucet < Formula
   end
 
   test do
-    assert_match "eqty-faucet 0.1.4", shell_output("#{bin}/eqty-faucet --version")
+    assert_match "eqty-faucet 0.1.5", shell_output("#{bin}/eqty-faucet --version")
   end
 end

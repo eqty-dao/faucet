@@ -106,3 +106,7 @@ The Ubuntu publisher is `arnolddaniels`, PPA `eqty-faucet`, signing fingerprint 
 On 2026-12-01 the operator explicitly deferred Launchpad as a launch prerequisite. The remaining work stays in EQFAUCET-7: wait for the original 0.1.4 builds to publish and execute actual 0.1.3-to-0.1.4 public PPA upgrades for both Ubuntu series using the authenticated baselines above. No 0.1.4 PPA publication or upgrade success is claimed. Initial 0.1.3 signed installation/source/CLI acceptance is complete, and the 0.1.4 native Linux archives remain available independently.
 
 The Rust service, client library/CLI, public Homebrew/Scoop channels, agent skill and explanation page have completed their launch checks. Actual public token receipts, retained credit, recovery and browser acceptance are recorded in [pilot acceptance](acceptance.md).
+
+## Current patch: 0.1.5
+
+[Release 0.1.5](https://github.com/eqty-dao/faucet/releases/tag/v0.1.5) and all four crates identify clean source `cc5da7d612e8877621d9ab76d01efefb73cdb6a7`. Its [release workflow](https://github.com/eqty-dao/faucet/actions/runs/46771701043) passed every native, offline Ubuntu build and native package-manager rehearsal before publication. The committed formula and Scoop manifest are exact verified copies of the attested release files. The paired service is deployed, and live amount-target/session recovery plus mobile/desktop acceptance are recorded in [pilot acceptance](acceptance.md). Launchpad remains deferred and no 0.1.5 PPA upload was made.
