@@ -107,6 +107,14 @@ On 2026-12-01 the operator explicitly deferred Launchpad as a launch prerequisit
 
 The Rust service, client library/CLI, public Homebrew/Scoop channels, agent skill and explanation page have completed their launch checks. Actual public token receipts, retained credit, recovery and browser acceptance are recorded in [pilot acceptance](acceptance.md).
 
-## Current patch: 0.1.5
+## Previous patch: 0.1.5
 
 [Release 0.1.5](https://github.com/eqty-dao/faucet/releases/tag/v0.1.5) and all four crates identify clean source `cc5da7d612e8877621d9ab76d01efefb73cdb6a7`. Its [release workflow](https://github.com/eqty-dao/faucet/actions/runs/46771701043) passed every native, offline Ubuntu build and native package-manager rehearsal before publication. The committed formula and Scoop manifest are exact verified copies of the attested release files. The paired service is deployed, and live amount-target/session recovery plus mobile/desktop acceptance are recorded in [pilot acceptance](acceptance.md). Launchpad remains deferred and no 0.1.5 PPA upload was made.
+
+## Current patch: 0.1.6
+
+[Release 0.1.6](https://github.com/eqty-dao/faucet/releases/tag/v0.1.6) identifies clean source `f5789ef1bedb287406518f7e692b74d548f44dfe`. The CLI automatically selects JSON for agent environments and redirected output, and readable balances/progress for human terminals. `--json` and `--human` override selection. Protocol events and accounting are unchanged.
+
+[Exact source CI](https://github.com/eqty-dao/faucet/actions/runs/46837179831), the [native release](https://github.com/eqty-dao/faucet/actions/runs/46837310576), and the [paired service deployment](https://github.com/eqty-dao/faucet/actions/runs/46837310567) passed. All ten immutable release assets were verified against checksums, hosted-workflow provenance and the source tag. The source archive SHA256 is `cc5a4af74b022ff95bcee12d348fd777fb14966e09a58f8e9b83ef065885f349`, byte-identical in the public release and deployed service. The committed Homebrew and Scoop definitions are exact attested release copies.
+
+Crates.io publication of the four 0.1.6 Rust crates is pending explicit operator approval. The previous registry release remains 0.1.5. Launchpad/PPA remains deferred; no 0.1.6 upload or PPA upgrade is claimed.

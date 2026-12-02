@@ -2,7 +2,13 @@
 
 The pilot is deployed at [faucet.eqty.me](https://faucet.eqty.me). The Rust service, reusable Rust client library, headless CLI, agent skill and public explanation/status page have completed their launch checks. On 2026-12-01 the operator explicitly deferred the remaining Launchpad/PPA work; it remains open in EQFAUCET-7 and is not reported as complete.
 
-## Current patch: 0.1.5
+## Current patch: 0.1.6
+
+The CLI now selects readable terminal progress for people and unchanged newline-delimited JSON for agents and pipes. Explicit `--human` and `--json` flags override detection. Real PTY checks covered automatic human output, agent JSON in a terminal, dumb terminals and a forced-human pipe. Renderer tests cover exact amounts, payment confirmation, stale balance invalidation, recovery and terminal control escaping. All five native platforms and all three package-manager rehearsals passed the [immutable release workflow](https://github.com/eqty-dao/faucet/actions/runs/46837310576).
+
+The paired service identifies source `f5789ef1bedb287406518f7e692b74d548f44dfe`, matching the attested public release and complete corresponding source. Existing paid-session status was checked in JSON and readable modes without new mining or payouts: 0.75 EQTY available, 10 EQTY paid. Policy version 2 is unchanged; Hub, proxy and PostgreSQL remained running through deployment. See [release identity and channel status](releases.md#current-patch-016). Crates.io 0.1.6 publication awaits explicit operator approval; Launchpad remains deferred.
+
+## Previous patch: 0.1.5
 
 Release 0.1.5 identifies source `cc5da7d612e8877621d9ab76d01efefb73cdb6a7`. Its corresponding-source SHA256 is `d7e695d185d1874e22c985a02e51137e7b393aad9e2e6393d6629d7b4f4f7506`, byte-identical in the public client release and deployed service. The service image is `sha256:b08a67a4895bbb12a8e3ab72fa2c32f58fb30f41ceddced02671e57348e2513b`.
 
