@@ -171,3 +171,91 @@ async fn mining_requires_an_explicit_amount_or_time_bound() {
     assert_eq!(output.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&output.stderr).contains("--amount"));
 }
+
+async fn automatic_cli(endpoint: &str, state: &Path, arguments: &[&str], agent: bool) -> Output {
+    let binary = std::env::var_os("EQTY_FAUCET_TEST_BINARY")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_eqty-faucet").into());
+    let endpoint = endpoint.to_owned();
+    let state = state.join("private-state");
+    let arguments: Vec<_> = arguments.iter().map(|value| value.to_string()).collect();
+    tokio::task::spawn_blocking(move || {
+        let mut command = Command::new(binary);
+        for key in [
+            "CODEX_CI",
+            "CODEX_THREAD_ID",
+            "CLAUDECODE",
+            "GEMINI_CLI",
+            "CURSOR_AGENT",
+        ] {
+            command.env_remove(key);
+        }
+        if agent {
+            command.env("CLAUDECODE", "1");
+        }
+        command
+            .args(["--endpoint", &endpoint, "--state-dir"])
+            .arg(state)
+            .args(arguments)
+            .output()
+            .unwrap()
+    })
+    .await
+    .unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn redirected_output_is_json_and_human_override_formats_real_balances() {
+    let service = TestService::start(false, Faults::default()).await;
+    let state = tempfile::tempdir().unwrap();
+    let output = automatic_cli(
+        &service.endpoint,
+        state.path(),
+        &[
+            "mine",
+            "--address",
+            "0x0505050505050505050505050505050505050505",
+            "--amount",
+            "0.000003",
+        ],
+        false,
+    )
+    .await;
+    assert_eq!(
+        events(&output).last().unwrap()["summary"]["earned_this_run"],
+        "3"
+    );
+    let output = automatic_cli(
+        &service.endpoint,
+        state.path(),
+        &["--human", "status"],
+        true,
+    )
+    .await;
+    assert!(output.status.success() && output.stderr.is_empty());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("EQTY Faucet") && text.contains("Available    0.000003 EQTY"));
+    assert!(text.contains("Paid total") && text.contains("Payout range"));
+    assert!(!text.contains("\x1b") && !text.contains("\"event\""));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn automatic_agent_errors_and_explicit_format_conflicts_are_predictable() {
+    let state = tempfile::tempdir().unwrap();
+    let output = automatic_cli("http://127.0.0.1:1/api/v1", state.path(), &["status"], true).await;
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["event"],
+        "error"
+    );
+    assert!(output.stderr.is_empty());
+    let output = automatic_cli(
+        "http://127.0.0.1:1/api/v1",
+        state.path(),
+        &["--json", "--human", "status"],
+        false,
+    )
+    .await;
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be used with"));
+}
