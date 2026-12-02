@@ -137,6 +137,9 @@ impl<W: Write> Output<W> {
                     None => format!("Minimum {minimum}"),
                 };
                 view.line(&format!("  Payout       {payout}"))?;
+                if view.balance_known {
+                    view.balances()?;
+                }
                 view.line("\n  Ctrl-C to stop. Your session is saved.\n")?;
             }
             Event::Credited {
@@ -238,7 +241,19 @@ impl<W: Write> Output<W> {
         let mut line = format!("  {frame} {} · {elapsed}", view.phase);
         if view.asset.is_some() && view.balance_known && view.phase == "Mining" {
             let available = view.tokens(view.balance.available)?;
-            line.push_str(&format!(" · Available {available}"));
+            let paid = view.tokens(view.balance.paid)?;
+            let balances = format!(" · Available {available}");
+            let paid = format!(" · Paid total {paid}");
+            if line.chars().count() + balances.chars().count() + paid.chars().count()
+                < view.columns.saturating_sub(1)
+            {
+                line.push_str(&balances);
+                line.push_str(&paid);
+            } else if line.chars().count() + balances.chars().count()
+                < view.columns.saturating_sub(1)
+            {
+                line.push_str(&balances);
+            }
         }
         if line.chars().count() >= view.columns.saturating_sub(1) {
             line = format!("  {frame} Working · {elapsed}");
