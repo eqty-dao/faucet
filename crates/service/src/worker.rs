@@ -263,6 +263,11 @@ impl Worker {
         if required > job.native_reserved.0 {
             return Err(unavailable());
         }
+        // A native recipient can revert or change code after simulation. Send the bounded
+        // envelope and settle its real receipt instead of blocking every job on preflight.
+        if self.policy.token.is_none() {
+            return Ok(());
+        }
         let input = transfer_data(job.recipient, job.payout.amount);
         let transaction = if let Some(token) = self.policy.token {
             json!({"from":self.policy.signer,"to":token,"data":format!("0x{}",hex::encode(input))})

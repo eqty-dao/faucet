@@ -980,3 +980,26 @@ async fn native_real_client_http_pow_and_value_transfer_end_to_end() {
     server.abort();
     f.destroy().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL and Anvil"]
+async fn native_always_reverting_recipient_does_not_block_the_asset() {
+    let f = Fixture::with_asset(120, true).await;
+    let s = f.session().await;
+    f.rpc("anvil_setCode", json!([s.recipient, "0x60006000fd"]))
+        .await;
+    let job = f.job(&s).await;
+    f.worker.tick().await.unwrap();
+    f.worker.tick().await.unwrap();
+    assert_eq!(f.status(&s, job.id).await.state, PayoutState::Failed);
+    let balance = f
+        .service
+        .session(s.session_id, &s.resume_token)
+        .await
+        .unwrap()
+        .balance;
+    assert_eq!(balance.available, Amount(100));
+    assert_eq!(balance.reserved, Amount(0));
+    assert!(f.service.asset().await.unwrap().available);
+    f.destroy().await;
+}
