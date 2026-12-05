@@ -39,3 +39,19 @@ test('a later failed fetch never reuses a previous available policy', async () =
   await assert.rejects(fetchPolicy(fetcher));
   await assert.rejects(fetchPolicy(async () => ({ ok: false })));
 });
+
+
+test('native policy uses v2 and null contract and keeps ETH units', async () => {
+  const native = { ...asset(), token: null, symbol: 'ETH', reward: '250000000000000' };
+  const current = { ...status(), protocol_version: 2 };
+  assert.equal(presentPolicy(current, [native], true).reward, '0.00025 test ETH');
+  assert.throws(() => presentPolicy(status(), [native], true));
+  assert.throws(() => presentPolicy(current, [{...native,token:asset().token}], true));
+  const paths = [];
+  const policy = await fetchPolicy(async (path) => {
+    paths.push(path);
+    return {ok:true,json:async()=>path.endsWith('/assets')?[native]:current};
+  }, true);
+  assert.equal(policy.minimum, '0.01 test ETH');
+  assert.deepEqual(paths,['/api/v2/status','/api/v2/assets']);
+});

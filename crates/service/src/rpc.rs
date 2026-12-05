@@ -179,3 +179,15 @@ pub(crate) struct Log {
     pub topics: Vec<Hash32>,
     pub data: String,
 }
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Transaction {
+    pub hash: Hash32,
+    pub from: Address,
+    pub to: Option<Address>,
+    pub value: String,
+    pub nonce: String,
+    pub input: String,
+    pub block_hash: Option<Hash32>,
+}

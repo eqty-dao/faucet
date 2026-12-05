@@ -109,7 +109,12 @@ impl<W: Write> Output<W> {
             } => {
                 view.asset = Some(asset.clone());
                 view.phase = "Mining";
-                view.line("Base Sepolia · test EQTY\n")?;
+                let symbol = view
+                    .asset
+                    .as_ref()
+                    .map(|a| a.symbol.clone())
+                    .unwrap_or_default();
+                view.line(&format!("Base Sepolia · test {symbol}\n"))?;
                 view.line(&format!("  Wallet       {recipient}"))?;
                 if let Some(target) = view.target {
                     let amount = view.tokens(target)?;
@@ -215,7 +220,12 @@ impl<W: Write> Output<W> {
         view.asset = Some(status.asset.clone());
         view.balance = status.balance.clone();
         view.balance_known = true;
-        view.line("Base Sepolia · test EQTY\n")?;
+        let symbol = view
+            .asset
+            .as_ref()
+            .map(|a| a.symbol.clone())
+            .unwrap_or_default();
+        view.line(&format!("Base Sepolia · test {symbol}\n"))?;
         view.line(&format!("  Wallet       {}", status.recipient))?;
         view.balances()?;
         let minimum = view.tokens(status.asset.min_payout)?;
@@ -325,7 +335,11 @@ impl<W: Write> View<W> {
 
     fn tokens(&self, amount: Amount) -> Result<String, ClientError> {
         let asset = self.asset.as_ref().ok_or(ClientError::NoSession)?;
-        Ok(format!("{} EQTY", amount.format_tokens(asset.decimals)?))
+        Ok(format!(
+            "{} {}",
+            amount.format_tokens(asset.decimals)?,
+            asset.symbol
+        ))
     }
 
     fn balances(&mut self) -> Result<(), ClientError> {
@@ -390,7 +404,7 @@ mod tests {
             id: "eqty-base-sepolia".into(),
             network: "base-sepolia".into(),
             chain_id: 84532,
-            token: Address([4; 20]),
+            token: Some(Address([4; 20])),
             symbol: "EQTY".into(),
             decimals: 18,
             policy_version: 2,

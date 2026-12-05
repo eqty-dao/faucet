@@ -154,6 +154,9 @@ impl Fixture {
         Self::with_replacement_delay(2).await
     }
     async fn with_replacement_delay(replacement_delay_seconds: u32) -> Self {
+        Self::with_asset(replacement_delay_seconds, false).await
+    }
+    async fn with_asset(replacement_delay_seconds: u32, native: bool) -> Self {
         let base =
             std::env::var("FAUCET_TEST_DATABASE_URL").expect("dedicated PostgreSQL URL required");
         let mut url = reqwest::Url::parse(&base).unwrap();
@@ -231,6 +234,11 @@ impl Fixture {
         let mut policy: Policy =
             serde_json::from_str(include_str!("../examples/policy.fixture.json")).unwrap();
         policy.asset.reward = Amount(100);
+        if native {
+            policy.asset.token = None;
+            policy.asset.symbol = "ETH".into();
+            policy.asset.decimals = 18;
+        }
         let service = Service::connect(&db, policy, [13; 32], 4).await.unwrap();
         let token: Value = serde_json::from_str(include_str!("evm/token.runtime.json")).unwrap();
         let oracle: Value = serde_json::from_str(include_str!("evm/oracle.runtime.json")).unwrap();
@@ -240,14 +248,18 @@ impl Fixture {
         let settings = PayoutPolicy {
             version: 1,
             chain_id: 84532,
-            token: TOKEN,
-            code_hash: Hash32(
-                keccak256(
-                    hex::decode(token["runtime"].as_str().unwrap().trim_start_matches("0x"))
-                        .unwrap(),
+            token: if native { None } else { Some(TOKEN) },
+            code_hash: if native {
+                Hash32::default()
+            } else {
+                Hash32(
+                    keccak256(
+                        hex::decode(token["runtime"].as_str().unwrap().trim_start_matches("0x"))
+                            .unwrap(),
+                    )
+                    .into(),
                 )
-                .into(),
-            ),
+            },
             signer: SIGNER.parse().unwrap(),
             required_confirmations: 1,
             max_gas: 100000,
@@ -718,5 +730,276 @@ async fn actual_replacement_keeps_same_nonce_and_transfers_once() {
     assert_eq!(transactions[0].input(), transactions[1].input());
     assert_eq!(transactions[0].value(), transactions[1].value());
     assert!(transactions[1].max_fee_per_gas() > transactions[0].max_fee_per_gas());
+    f.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL and Anvil"]
+async fn native_lost_response_restart_pays_value_once_without_transfer_log() {
+    let f = Fixture::with_asset(2, true).await;
+    let s = f.session().await;
+    assert!(s.asset.token.is_none());
+    let job = f.job(&s).await;
+    f.proxy.lose.store(true, Ordering::SeqCst);
+    f.worker.tick().await.unwrap();
+    let service = Service::connect(&f.db, f.service.policy().clone(), [13; 32], 4)
+        .await
+        .unwrap();
+    let restarted = Worker::new(
+        service,
+        Rpc::new(&f.endpoint).unwrap(),
+        Signer::load(f.key.path(), f.settings.signer).unwrap(),
+        f.settings.clone(),
+    )
+    .await
+    .unwrap();
+    restarted.tick().await.unwrap();
+    restarted.tick().await.unwrap();
+    assert_eq!(f.status(&s, job.id).await.state, PayoutState::Confirmed);
+    let balance = f
+        .rpc("eth_getBalance", json!([s.recipient, "latest"]))
+        .await;
+    assert_eq!(
+        U256::from_str_radix(balance.as_str().unwrap().trim_start_matches("0x"), 16).unwrap(),
+        U256::from(100)
+    );
+    assert_eq!(
+        f.service
+            .session(s.session_id, &s.resume_token)
+            .await
+            .unwrap()
+            .balance
+            .paid,
+        Amount(100)
+    );
+    let row = f
+        .sql
+        .query_one("SELECT COUNT(*) FROM faucet_nonce_allocations", &[])
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, i64>(0), 1);
+    f.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL and Anvil"]
+async fn native_principal_and_gas_share_backing_and_unfunded_quotes_are_rejected() {
+    let f = Fixture::with_asset(2, true).await;
+    // Enough for the operating floor and one gas reservation, but no proof principal.
+    let minimum = f.settings.native_reserve_per_job.0 + f.settings.min_native_balance.0;
+    f.rpc(
+        "anvil_setBalance",
+        json!([SIGNER, format!("0x{minimum:x}")]),
+    )
+    .await;
+    f.rpc("evm_mine", json!([])).await;
+    f.worker.tick().await.unwrap();
+    let s = f
+        .service
+        .create_session(SessionRequest {
+            asset_id: "eqty-base-sepolia".into(),
+            recipient: Address([9; 20]),
+        })
+        .await
+        .unwrap();
+    assert!(
+        f.service
+            .challenge(s.session_id, &s.resume_token)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        f.service
+            .session(s.session_id, &s.resume_token)
+            .await
+            .unwrap()
+            .balance
+            .earned,
+        Amount(0)
+    );
+    f.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL and Anvil"]
+async fn native_reorg_preserves_reserved_credit_and_original_nonce() {
+    let f = Fixture::with_asset(120, true).await;
+    let s = f.session().await;
+    let job = f.job(&s).await;
+    let snapshot = f.rpc("evm_snapshot", json!([])).await;
+    let h = f.rpc("eth_blockNumber", json!([])).await;
+    f.proxy.finalized.store(
+        i64::from_str_radix(h.as_str().unwrap().trim_start_matches("0x"), 16).unwrap(),
+        Ordering::SeqCst,
+    );
+    f.worker.tick().await.unwrap();
+    f.worker.tick().await.unwrap();
+    assert_eq!(f.status(&s, job.id).await.state, PayoutState::Reconciling);
+    assert_eq!(f.rpc("evm_revert", json!([snapshot])).await, json!(true));
+    // Broadcast admission does not imply inclusion. Control mining across the reorg.
+    f.rpc("evm_setAutomine", json!([false])).await;
+    f.sql
+        .execute("UPDATE faucet_transactions SET last_broadcast_at=0", &[])
+        .await
+        .unwrap();
+    f.worker.tick().await.unwrap();
+    assert_eq!(
+        U256::from_str_radix(
+            f.rpc("eth_getBalance", json!([s.recipient, "latest"]))
+                .await
+                .as_str()
+                .unwrap()
+                .trim_start_matches("0x"),
+            16
+        )
+        .unwrap(),
+        U256::ZERO
+    );
+    let balance = f
+        .service
+        .session(s.session_id, &s.resume_token)
+        .await
+        .unwrap()
+        .balance;
+    assert_eq!(balance.reserved, Amount(100));
+    assert_eq!(balance.paid, Amount(0));
+    f.rpc("evm_mine", json!([])).await;
+    assert_eq!(
+        U256::from_str_radix(
+            f.rpc("eth_getBalance", json!([s.recipient, "latest"]))
+                .await
+                .as_str()
+                .unwrap()
+                .trim_start_matches("0x"),
+            16
+        )
+        .unwrap(),
+        U256::from(100)
+    );
+    f.proxy.finalized.store(-1, Ordering::SeqCst);
+    f.worker.tick().await.unwrap();
+    assert_eq!(f.status(&s, job.id).await.state, PayoutState::Confirmed);
+    assert_eq!(f.status(&s, job.id).await.transaction_hashes.len(), 1);
+    f.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL and Anvil"]
+async fn native_recipient_revert_releases_principal_once_and_charges_gas() {
+    let f = Fixture::with_asset(120, true).await;
+    let s = f.session().await;
+    let job = f.job(&s).await;
+    f.proxy.drop.store(true, Ordering::SeqCst);
+    f.worker.tick().await.unwrap();
+    // The prepared recipient changes to a reverting contract before inclusion.
+    f.rpc("anvil_setCode", json!([s.recipient, "0x60006000fd"]))
+        .await;
+    f.proxy.drop.store(false, Ordering::SeqCst);
+    f.sql
+        .execute("UPDATE faucet_transactions SET last_broadcast_at=0", &[])
+        .await
+        .unwrap();
+    f.worker.tick().await.unwrap();
+    f.worker.tick().await.unwrap();
+    f.worker.tick().await.unwrap();
+    assert_eq!(f.status(&s, job.id).await.state, PayoutState::Failed);
+    let balance = f
+        .service
+        .session(s.session_id, &s.resume_token)
+        .await
+        .unwrap()
+        .balance;
+    assert_eq!(balance.available, Amount(100));
+    assert_eq!(balance.reserved, Amount(0));
+    assert_eq!(balance.paid, Amount(0));
+    let row = f
+        .sql
+        .query_one(
+            "SELECT COUNT(*),SUM(native_spent)::text FROM faucet_settlements",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(row.get::<_, i64>(0), 1);
+    assert!(row.get::<_, String>(1).parse::<u128>().unwrap() > 0);
+    f.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL and Anvil"]
+async fn native_real_client_http_pow_and_value_transfer_end_to_end() {
+    use eqty_faucet_client::{CancellationToken, FaucetAsset, FaucetClient, MiningOptions};
+    let f = Fixture::with_asset(120, true).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let app = eqty_faucet_service::api::router(f.service.clone());
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let wrong = reqwest::get(format!("{origin}/api/v1/assets"))
+        .await
+        .unwrap();
+    assert_eq!(wrong.status(), 400);
+    let state = tempfile::tempdir().unwrap();
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(state.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut client = FaucetClient::open(&format!("{origin}/api/v2"), state.path()).unwrap();
+    client
+        .prepare_asset(FaucetAsset::Eth, "base-sepolia", Address([9; 20]))
+        .await
+        .unwrap();
+    let summary = client
+        .mine(
+            MiningOptions {
+                threads: 1,
+                duration: Some(Duration::from_secs(10)),
+                until: Some(Amount(100)),
+            },
+            CancellationToken::new(),
+            |_| Ok(()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(summary.earned_this_run, Amount(100));
+    let payout = client
+        .payout(Some(Amount(100)), &mut |_| Ok(()))
+        .await
+        .unwrap();
+    f.worker.tick().await.unwrap();
+    f.worker.tick().await.unwrap();
+    let status = client.status().await.unwrap();
+    assert_eq!(status.balance.paid, Amount(100));
+    assert!(status.pending_payouts.iter().all(|p| p.id != payout.id));
+    let balance = f
+        .rpc("eth_getBalance", json!([Address([9; 20]), "latest"]))
+        .await;
+    assert_eq!(
+        U256::from_str_radix(balance.as_str().unwrap().trim_start_matches("0x"), 16).unwrap(),
+        U256::from(100)
+    );
+    server.abort();
+    f.destroy().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "requires dedicated PostgreSQL and Anvil"]
+async fn native_always_reverting_recipient_does_not_block_the_asset() {
+    let f = Fixture::with_asset(120, true).await;
+    let s = f.session().await;
+    f.rpc("anvil_setCode", json!([s.recipient, "0x60006000fd"]))
+        .await;
+    let job = f.job(&s).await;
+    f.worker.tick().await.unwrap();
+    f.worker.tick().await.unwrap();
+    assert_eq!(f.status(&s, job.id).await.state, PayoutState::Failed);
+    let balance = f
+        .service
+        .session(s.session_id, &s.resume_token)
+        .await
+        .unwrap()
+        .balance;
+    assert_eq!(balance.available, Amount(100));
+    assert_eq!(balance.reserved, Amount(0));
+    assert!(f.service.asset().await.unwrap().available);
     f.destroy().await;
 }

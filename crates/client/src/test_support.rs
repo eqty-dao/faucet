@@ -55,13 +55,17 @@ pub struct TestService {
 
 impl TestService {
     pub async fn start(auto_payout: bool, faults: Faults) -> Self {
+        Self::start_asset(auto_payout, faults, false).await
+    }
+
+    pub async fn start_asset(auto_payout: bool, faults: Faults, native: bool) -> Self {
         let asset = Asset {
             id: "eqty-base-sepolia".into(),
             network: "base-sepolia".into(),
             chain_id: 84532,
-            token: Address([4; 20]),
-            symbol: "EQTY".into(),
-            decimals: 6,
+            token: if native { None } else { Some(Address([4; 20])) },
+            symbol: if native { "ETH" } else { "EQTY" }.into(),
+            decimals: if native { 18 } else { 6 },
             policy_version: 1,
             reward: Amount(1),
             difficulty: Word(2),
@@ -82,7 +86,11 @@ impl TestService {
             interrupt_after_proof: None,
         }));
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let endpoint = format!("http://{}/api/v1", listener.local_addr().unwrap());
+        let endpoint = format!(
+            "http://{}/api/v{}",
+            listener.local_addr().unwrap(),
+            if native { 2 } else { 1 }
+        );
         let router = Router::new().fallback(handle).with_state(state.clone());
         let task = tokio::spawn(async move {
             axum::serve(listener, router).await.unwrap();
@@ -159,7 +167,12 @@ async fn handle(
     bytes: Bytes,
 ) -> Response {
     let mut state = shared.lock().unwrap();
-    let path = uri.path().strip_prefix("/api/v1/").unwrap_or("");
+    let prefix = if state.asset.token.is_none() {
+        "/api/v2/"
+    } else {
+        "/api/v1/"
+    };
+    let path = uri.path().strip_prefix(prefix).unwrap_or("");
     if path == "assets" && method == Method::GET {
         return json(StatusCode::OK, vec![state.asset.clone()]);
     }
@@ -246,7 +259,11 @@ async fn handle(
             .as_secs();
         let session = state.sessions.get_mut(&id).unwrap();
         let challenge = Challenge {
-            protocol_version: API_VERSION,
+            protocol_version: if asset.token.is_none() {
+                2
+            } else {
+                API_VERSION
+            },
             algorithm: ALGORITHM.into(),
             policy_version: 1,
             session_id: id,

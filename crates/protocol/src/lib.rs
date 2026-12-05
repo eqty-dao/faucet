@@ -176,7 +176,8 @@ pub struct Challenge {
     pub challenge_id: Uuid,
     pub seed: Hash32,
     pub chain_id: u64,
-    pub token: Address,
+    /// None identifies the native currency; Some identifies an ERC20 contract.
+    pub token: Option<Address>,
     pub recipient: Address,
     pub reward: Amount,
     pub difficulty: Word,
@@ -188,7 +189,9 @@ pub struct Challenge {
 
 impl Challenge {
     pub fn validate(&self) -> Result<(), ProtocolError> {
-        if self.protocol_version != API_VERSION || self.algorithm != ALGORITHM {
+        if self.protocol_version != if self.token.is_some() { API_VERSION } else { 2 }
+            || self.algorithm != ALGORITHM
+        {
             return Err(ProtocolError::UnsupportedVersion);
         }
         if !(2..=MAX_DIFFICULTY).contains(&self.difficulty.0)
@@ -203,7 +206,7 @@ impl Challenge {
             || self.session_id.is_nil()
             || self.challenge_id.is_nil()
             || self.recipient == Address::default()
-            || self.token == Address::default()
+            || self.token == Some(Address::default())
         {
             return Err(ProtocolError::InvalidChallenge);
         }
@@ -214,14 +217,20 @@ impl Challenge {
     /// The algorithm ID is fixed by protocol v1 rather than encoded as arbitrary text.
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, ProtocolError> {
         self.validate()?;
-        let mut bytes = b"eqty-faucet/pow/v1\0hashwx-v1\0".to_vec();
+        let mut bytes = if self.token.is_some() {
+            b"eqty-faucet/pow/v1\0hashwx-v1\0".to_vec()
+        } else {
+            b"eqty-faucet/pow/v2\0native\0hashwx-v1\0".to_vec()
+        };
         bytes.extend(self.protocol_version.to_be_bytes());
         bytes.extend(self.policy_version.to_be_bytes());
         bytes.extend(self.session_id.as_bytes());
         bytes.extend(self.challenge_id.as_bytes());
         bytes.extend(self.seed.0);
         bytes.extend(self.chain_id.to_be_bytes());
-        bytes.extend(self.token.0);
+        if let Some(token) = self.token {
+            bytes.extend(token.0);
+        }
         bytes.extend(self.recipient.0);
         bytes.extend(self.reward.0.to_be_bytes());
         bytes.extend(self.difficulty.0.to_be_bytes());
@@ -271,7 +280,8 @@ pub struct Asset {
     pub id: String,
     pub network: String,
     pub chain_id: u64,
-    pub token: Address,
+    /// None identifies the native currency; Some identifies an ERC20 contract.
+    pub token: Option<Address>,
     pub symbol: String,
     pub decimals: u8,
     pub policy_version: u32,

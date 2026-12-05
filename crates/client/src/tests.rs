@@ -447,3 +447,29 @@ fn rejects_shared_state_directory_and_symlink() {
         Err(ClientError::InsecureState)
     ));
 }
+
+#[tokio::test]
+async fn native_asset_selection_mines_resumes_and_cannot_reuse_eqty_session() {
+    let service = TestService::start_asset(true, Faults::default(), true).await;
+    let directory = private_directory();
+    let mut client = FaucetClient::open(&service.endpoint, directory.path()).unwrap();
+    assert!(client.prepare("base-sepolia", RECIPIENT).await.is_err());
+    let asset = client
+        .prepare_asset(FaucetAsset::Eth, "base-sepolia", RECIPIENT)
+        .await
+        .unwrap();
+    assert!(asset.token.is_none());
+    let summary = client
+        .mine(options(5), CancellationToken::new(), |_| Ok(()))
+        .await
+        .unwrap();
+    assert_eq!(summary.balance.paid, Amount(3));
+    drop(client);
+    let mut resumed = FaucetClient::open(&service.endpoint, directory.path()).unwrap();
+    assert!(resumed.prepare("base-sepolia", RECIPIENT).await.is_err());
+    resumed
+        .prepare_asset(FaucetAsset::Eth, "base-sepolia", RECIPIENT)
+        .await
+        .unwrap();
+    assert_eq!(resumed.status().await.unwrap().balance.available, Amount(2));
+}

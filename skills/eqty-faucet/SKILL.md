@@ -19,6 +19,18 @@ Stop and report an unavailable service, different identity or unsupported asset.
 
 Before starting work, read the [published operator policy](https://raw.githubusercontent.com/eqty-dao/faucet/main/docs/launch-policy.md) for global hourly/daily issuance limits, the outstanding-credit ceiling, payout/gas budgets and CPU calibration. These limits are shared across clients, not an allowance per wallet or session. Check that the documented policy version and reward/payout values match the live asset response; report a mismatch before computing. Capacity exhaustion can pause new work while existing credit remains saved.
 
+## Select the asset
+
+Use test EQTY for EQTY integrations, or native Base Sepolia ETH for gas. Set `--asset eth` on every ETH command; the default is EQTY. The library embeds both endpoints. Each asset has separate balances, payout limits and a private default session directory. For a custom `--state-dir`, choose a different directory per asset and recipient. Never replace or delete a saved session to work around a pause.
+
+```sh
+eqty-faucet --asset eth mine --address 0xYOUR_ADDRESS --threads 1 --amount 0.01 --duration 10m
+eqty-faucet --asset eth status
+eqty-faucet --asset eth payout --wait 30s
+```
+
+Check `/api/v2/status` and `/api/v2/assets` for ETH availability and policy; `/api/v1` remains EQTY. ETH uses protocol v2 with `token: null`, not an ERC20 address. If unavailable, report the pause and preserve credit. Never obtain funds from another network automatically. Only a confirmed payout is received ETH; earned credit and pending payouts are not spendable gas. The approved ETH start policy is 0.00025 ETH per proof and automatic payouts from 0.01 ETH, subject to global limits. Read current policy rather than promising a fixed completion time.
+
 ## Install or update the client
 
 Use an already approved package manager. Request the required permission if installation changes need it; leave that step to the user when unavailable. The faucet requires only a recipient public address, never its private key or seed phrase.

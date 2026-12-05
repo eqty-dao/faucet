@@ -127,20 +127,35 @@ impl FaucetClient {
         network: &str,
         recipient: Address,
     ) -> Result<Asset, ClientError> {
+        self.prepare_asset(crate::FaucetAsset::Eqty, network, recipient)
+            .await
+    }
+
+    pub async fn prepare_asset(
+        &mut self,
+        selection: crate::FaucetAsset,
+        network: &str,
+        recipient: Address,
+    ) -> Result<Asset, ClientError> {
         if network != "base-sepolia" || recipient == Address::default() {
             return Err(ClientError::Configuration(
                 "v1 requires Base Sepolia and a nonzero recipient",
             ));
         }
         if let Some(state) = &self.state {
-            if state.session.recipient != recipient || state.session.asset.network != network {
+            if state.session.recipient != recipient
+                || state.session.asset.network != network
+                || !selection.matches(&state.session.asset)
+            {
                 return Err(ClientError::SessionMismatch);
             }
             self.status().await?;
             return Ok(self.asset()?.clone());
         }
         let assets = retry(|| self.api.assets()).await?;
-        let mut candidates = assets.into_iter().filter(|a| a.network == network);
+        let mut candidates = assets
+            .into_iter()
+            .filter(|a| a.network == network && selection.matches(a));
         let asset = candidates.next().ok_or(ClientError::Configuration(
             "service does not advertise this network",
         ))?;
@@ -563,7 +578,8 @@ fn validate_asset(asset: &Asset) -> Result<(), ClientError> {
         || asset.id.len() > 128
         || asset.network != "base-sepolia"
         || asset.chain_id != 84532
-        || asset.token == Address::default()
+        || asset.token == Some(Address::default())
+        || (asset.token.is_none() && (asset.symbol != "ETH" || asset.decimals != 18))
         || asset.decimals > 38
         || asset.reward.0 == 0
         || asset.symbol.is_empty()

@@ -261,7 +261,15 @@ impl Service {
             let required = amount(row, "native_reserved")?
                 .0
                 .checked_add(policy.native_reserve_per_job.0)
-                .and_then(|v| v.checked_add(policy.min_native_balance.0));
+                .and_then(|v| v.checked_add(policy.min_native_balance.0))
+                .and_then(|v| {
+                    if self.policy.asset.token.is_none() {
+                        v.checked_add(amount(row, "liability").ok()?.0)?
+                            .checked_add(amount(row, "challenge_reserved").ok()?.0)
+                    } else {
+                        Some(v)
+                    }
+                });
             if required.is_none_or(|v| v > amount(row, "native_balance").map_or(0, |v| v.0)) {
                 return Err(Error::new(ErrorCode::TreasuryUnavailable));
             }
@@ -519,7 +527,19 @@ impl Service {
         if used > self.policy.liability_limit.0 {
             return Err(Error::new(ErrorCode::CapacityExhausted));
         }
-        if used > amount(&row, "inventory")?.0 {
+        let required = if self.policy.asset.token.is_none() {
+            let payout: crate::payouts::PayoutPolicy = serde_json::from_value(
+                row.get::<_, Option<serde_json::Value>>("payout_policy")
+                    .ok_or_else(Error::configuration)?,
+            )?;
+            used.checked_add(amount(&row, "native_reserved")?.0)
+                .and_then(|v| v.checked_add(payout.native_reserve_per_job.0))
+                .and_then(|v| v.checked_add(payout.min_native_balance.0))
+                .ok_or_else(|| Error::new(ErrorCode::TreasuryUnavailable))?
+        } else {
+            used
+        };
+        if required > amount(&row, "inventory")?.0 {
             return Err(Error::new(ErrorCode::TreasuryUnavailable));
         }
         let expires = now + i64::from(self.policy.challenge_lifetime_seconds);
@@ -536,7 +556,11 @@ impl Service {
         }
         let recipient: Vec<u8> = session.get("recipient");
         let challenge = Challenge {
-            protocol_version: API_VERSION,
+            protocol_version: if self.policy.asset.token.is_some() {
+                API_VERSION
+            } else {
+                2
+            },
             algorithm: ALGORITHM.into(),
             policy_version: self.policy.asset.policy_version,
             session_id: id,

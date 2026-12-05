@@ -1,11 +1,11 @@
 mod mode;
 mod output;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use eqty_faucet_client::{
-    CancellationToken, ClientError, Event, FaucetClient, MiningOptions, StateStore,
+    CancellationToken, ClientError, Event, FaucetAsset, FaucetClient, MiningOptions, StateStore,
 };
-use eqty_faucet_protocol::{Address, Amount, DEFAULT_ENDPOINT};
+use eqty_faucet_protocol::{Address, Amount};
 use output::Output;
 use std::{
     io::{self, IsTerminal},
@@ -13,14 +13,30 @@ use std::{
     time::Duration,
 };
 
+#[derive(Clone, Copy, ValueEnum)]
+enum AssetSelection {
+    Eqty,
+    Eth,
+}
+impl From<AssetSelection> for FaucetAsset {
+    fn from(value: AssetSelection) -> Self {
+        match value {
+            AssetSelection::Eqty => Self::Eqty,
+            AssetSelection::Eth => Self::Eth,
+        }
+    }
+}
+
 #[derive(Parser)]
 #[command(
     version,
-    about = "Earn small test-EQTY credits through explicit, local CPU work. Test EQTY is not gas."
+    about = "Earn test EQTY or Base Sepolia ETH through explicit, local CPU work."
 )]
 struct Arguments {
-    #[arg(long, global = true, default_value = DEFAULT_ENDPOINT)]
-    endpoint: String,
+    #[arg(long, global = true)]
+    endpoint: Option<String>,
+    #[arg(long, global = true, value_enum, default_value = "eqty")]
+    asset: AssetSelection,
     #[arg(
         long,
         global = true,
@@ -61,7 +77,7 @@ enum Command {
             long,
             visible_alias = "until",
             required_unless_present = "duration",
-            help = "Earn this amount of test EQTY in this run, excluding previous credit; payouts follow the service policy"
+            help = "Earn this amount of the selected asset in this run, excluding previous credit; payouts follow the service policy"
         )]
         amount: Option<String>,
     },
@@ -71,7 +87,7 @@ enum Command {
     Payout {
         #[arg(
             long,
-            help = "Amount in test EQTY (default: available credit, capped at the service maximum)"
+            help = "Amount in the selected asset (default: available credit, capped at the service maximum)"
         )]
         amount: Option<String>,
         #[arg(long, value_parser = parse_duration, help = "Poll for confirmation for at most this duration; pending state is retained")]
@@ -125,11 +141,30 @@ async fn main() {
 
 async fn run(arguments: Arguments, output: &Output<impl io::Write>) -> Result<(), ClientError> {
     output.start()?;
+    let selection = FaucetAsset::from(arguments.asset);
     let directory = match arguments.state_dir {
         Some(path) => path,
-        None => StateStore::default_directory()?,
+        None => {
+            let path = StateStore::default_directory()?;
+            if selection == FaucetAsset::Eth {
+                path.join("eth")
+            } else {
+                path
+            }
+        }
     };
-    let mut client = FaucetClient::open(&arguments.endpoint, &directory)?;
+    let mut client = FaucetClient::open(
+        arguments
+            .endpoint
+            .as_deref()
+            .unwrap_or(selection.endpoint()),
+        &directory,
+    )?;
+    if let Ok(asset) = client.asset()
+        && !selection.matches(asset)
+    {
+        return Err(ClientError::SessionMismatch);
+    }
     let mut emit = |event: Event| output.event(event);
     match arguments.command {
         Command::Mine {
@@ -139,7 +174,7 @@ async fn run(arguments: Arguments, output: &Output<impl io::Write>) -> Result<()
             duration,
             amount,
         } => {
-            let asset = client.prepare(&network, address).await?;
+            let asset = client.prepare_asset(selection, &network, address).await?;
             let until = amount
                 .as_deref()
                 .map(|v| Amount::parse_tokens(v, asset.decimals))
