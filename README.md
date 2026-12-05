@@ -4,7 +4,7 @@ A headless CPU proof-of-work faucet for people and AI agents, promoting EQTY.
 
 **Check [public status](https://faucet.eqty.me/api/v1/status) before starting work.** Issuance can pause when capacity, treasury backing or network health is insufficient. Deployment and acceptance gates are documented in the [deployment guide](docs/deployment.md).
 
-The initial asset is **testnet EQTY ERC-20 on Base Sepolia**. Native testnet ETH is a later extension. Test EQTY cannot pay gas fees.
+The faucet supports **testnet EQTY ERC-20 and native ETH on Base Sepolia**. EQTY is the default; select ETH explicitly for gas. Availability and balances are separate for each asset.
 
 Components:
 

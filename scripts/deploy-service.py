@@ -2,6 +2,7 @@
 """Update only the faucet Compose project using an already tested immutable image digest."""
 import argparse
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -22,6 +23,13 @@ root.mkdir(mode=0o700, parents=True, exist_ok=True)
 for name in ['runtime.env', 'policy.json', 'payout-policy.json', 'secrets/signer.key', 'secrets/postgres-password']:
     if not (root / name).is_file():
         raise SystemExit('missing operator-provisioned configuration: ' + name)
+if args.asset == 'eth':
+    native = json.loads((root / 'payout-policy.json').read_text())
+    other = root.parent / 'eqty-faucet' / 'payout-policy.json'
+    if native['token'] is not None:
+        raise SystemExit('native deployment requires a native payout policy')
+    if other.exists() and json.loads(other.read_text())['signer'].lower() == native['signer'].lower():
+        raise SystemExit('native and EQTY deployments must use different signers')
 with (root / 'deploy.lock').open('w') as lock:
     fcntl.flock(lock, fcntl.LOCK_EX)
     subprocess.run(['docker', 'network', 'inspect', 'eqty-proxy'], check=True, stdout=subprocess.DEVNULL)
