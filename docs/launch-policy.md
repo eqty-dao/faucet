@@ -2,7 +2,7 @@
 
 Status: the pilot is active. The operator approved a target of 1 to 2 EQTY per minute, a 10-EQTY payout threshold and initial global limits of 100 EQTY/hour, 1,000 EQTY/day and 0.02 ETH/day for gas. The calibration below targets the middle of the earnings range on the reference CPU. These values are explicit launch inputs, not service defaults. Backing, recovery and public acceptance checks are recorded in [pilot acceptance](acceptance.md). Any subsequent activation still requires those checks. Review limits using measured usage, gas costs and abuse signals before increasing them.
 
-Only Base Sepolia (84532), test EQTY at `0x24159513a74ca294f5367764557438d318eb7ffe`, 18 decimals, is enabled. The funded signer is `0x2af1ab2c3ab2bf75268fc4d26786c34774beb7f6`. The verified token runtime hash is `0x9a52a63c6c7d001af783dd6a3cad1d3f288a508db3b81ef6c38d85779386660c`.
+The original EQTY pilot uses Base Sepolia (84532), test EQTY at `0x24159513a74ca294f5367764557438d318eb7ffe`, 18 decimals. The funded signer is `0x2af1ab2c3ab2bf75268fc4d26786c34774beb7f6`. The verified token runtime hash is `0x9a52a63c6c7d001af783dd6a3cad1d3f288a508db3b81ef6c38d85779386660c`.
 
 | Work and token accounting | Initial value |
 | --- | --- |
@@ -41,3 +41,21 @@ Admission reserves the full native allowance for every job, in addition to the o
 The operator approved funding of 10,000 test EQTY and 0.1 Base Sepolia ETH. Funding and the separate local live acceptance are recorded in the orchestration evidence. Recheck the actual finalized inventory immediately before activation. Never replace these production values with cheap test fixture difficulty for public acceptance.
 
 The operator raised the maximum single payout to 1,000 EQTY on 2026-12-01 (policy version 2). The minimum and automatic payout threshold remain 10 EQTY. A CLI token target can exceed the single-payout maximum and is earned across multiple automatic payouts. The target counts newly earned credit, not confirmed transfers; pending payouts and credit below the minimum remain visible in session status. Global hourly, daily and gas budgets are unchanged.
+
+## Native ETH pilot, approved 4 December 2026
+
+Native ETH is an independent asset on Base Sepolia, with its own signer, database and budget. Its issuance remains paused until funded backing and a real owned-recipient payout are verified. The operator approved these start values:
+
+| Setting | Native ETH |
+| --- | --- |
+| Reward / HashWX difficulty | 0.00025 ETH / 4,400,000 |
+| Minimum and automatic payout | 0.01 ETH |
+| Maximum single payout | 0.05 ETH |
+| Global hourly / daily issuance | 0.05 / 0.25 ETH |
+| Outstanding liability cap | 0.25 ETH |
+| Gas reserve per job / operating floor | 0.0002 / 0.005 ETH |
+| Daily gas / principal payout allocation | 0.02 / 0.25 ETH |
+
+The other work, confirmation and retry limits follow the EQTY pilot above. Forty proofs earn 0.01 ETH, approximately 6.7 CPU minutes at the reference rate, with random completion time. Maximum issuance is 7.5 ETH in 30 days; unused allowance is not consumed. Principal, earned credit and outstanding challenges share native backing with gas reservations and the operating floor. Payout principal is already part of earned liabilities and is not reserved twice. Gas-only daily accounting includes actual Base execution, L1 and operator fees.
+
+[FundingVault request #149](https://github.com/ethpandaops/fundingvault/issues/149) asks for 10 Ethereum Sepolia ETH/month, to bridge to Base Sepolia. Submitted does not mean approved or funded. The verified receiving address is `0x2af1ab2c3ab2bf75268fc4d26786c34774beb7f6`, also published in the TXT record at faucet.eqty.me. Keep this grant receiving address separate from the dedicated native Base Sepolia payout signer. No mainnet funds are involved.

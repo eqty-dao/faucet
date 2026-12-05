@@ -11,10 +11,12 @@ import urllib.request
 import uuid
 
 parser = argparse.ArgumentParser()
+parser.add_argument('--asset', choices=['eqty','eth'], default='eqty')
 parser.add_argument('--image', required=True)
 parser.add_argument('--revision', required=True)
 parser.add_argument('--version', required=True)
 args = parser.parse_args()
+prefix = '/api/v2' if args.asset == 'eth' else '/api/v1'
 root = Path(__file__).resolve().parents[1]
 name = 'eqty-faucet-smoke-' + uuid.uuid4().hex[:12]
 network, database, app, restored = (name + suffix for suffix in ('-network', '-db', '-app', '-restored'))
@@ -45,7 +47,7 @@ def prepare_composition():
         'FAUCET_DATABASE_URL=postgres://faucet:faucet-image-fixture-only@db:5432/faucet\n'
         'FAUCET_CHALLENGE_KEY=' + '13' * 32 + '\n')
     (directory / 'image.env').write_text('FAUCET_IMAGE=' + args.image + '\n')
-    value = json.loads(docker('compose', '--project-directory', str(directory), '--env-file', str(directory / 'image.env'), '-f', str(root / 'deploy/compose.yaml'), 'config', '--format', 'json').stdout)
+    value = json.loads(docker('compose', '--project-directory', str(directory), '--env-file', str(directory / 'image.env'), '-f', str(root / ('deploy/compose-native.yaml' if args.asset == 'eth' else 'deploy/compose.yaml')), 'config', '--format', 'json').stdout)
     value['name'] = name
     value['networks']['database']['name'] = name + '-database'
     value['networks']['proxy']['name'] = network
@@ -71,7 +73,7 @@ def request(origin, path, body=None, token=None):
     if token:
         headers['Authorization'] = 'Bearer ' + token
     data = None if body is None else json.dumps(body).encode()
-    with urllib.request.urlopen(urllib.request.Request(origin + path, data=data, headers=headers), timeout=5) as response:
+    with urllib.request.urlopen(urllib.request.Request(origin + path.replace('/api/v1', prefix), data=data, headers=headers), timeout=5) as response:
         return json.load(response)
 
 def start(container, target):
@@ -112,7 +114,11 @@ try:
     helper = name + '-fixtures-copy'
     created.append(helper)
     docker('create', '--name', helper, '--mount', f'type=volume,source={fixtures},target=/fixtures', '--entrypoint', '/bin/true', args.image)
-    docker('cp', str(root / 'crates/service/examples/policy.fixture.json'), helper + ':/fixtures/policy.json')
+    policy = json.loads((root / 'crates/service/examples/policy.fixture.json').read_text())
+    if args.asset == 'eth':
+        policy['asset'].update(token=None, symbol='ETH', decimals=18)
+    (directory / 'policy.json').write_text(json.dumps(policy))
+    docker('cp', str(directory / 'policy.json'), helper + ':/fixtures/policy.json')
     (directory / 'postgres_password').write_text('faucet-image-fixture-only\n')
     docker('cp', str(directory / 'postgres_password'), helper + ':/fixtures/postgres_password')
     docker('rm', helper)

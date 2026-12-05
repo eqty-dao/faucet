@@ -94,3 +94,24 @@ impl ClientError {
         Some(std::time::Duration::from_secs(delay.clamp(1, 30)))
     }
 }
+
+/// Explicit public asset selection. Existing callers continue to select EQTY.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaucetAsset {
+    Eqty,
+    Eth,
+}
+impl FaucetAsset {
+    pub fn endpoint(self) -> &'static str {
+        match self {
+            Self::Eqty => eqty_faucet_protocol::DEFAULT_ENDPOINT,
+            Self::Eth => "https://faucet.eqty.me/api/v2",
+        }
+    }
+    pub fn matches(self, asset: &eqty_faucet_protocol::Asset) -> bool {
+        match self {
+            Self::Eqty => asset.token.is_some() && asset.symbol == "EQTY",
+            Self::Eth => asset.token.is_none() && asset.symbol == "ETH",
+        }
+    }
+}

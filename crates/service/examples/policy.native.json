@@ -1,0 +1,26 @@
+{
+  "asset": {
+    "id": "eth-base-sepolia",
+    "network": "base-sepolia",
+    "chain_id": 84532,
+    "token": null,
+    "symbol": "ETH",
+    "decimals": 18,
+    "policy_version": 1,
+    "reward": "250000000000000",
+    "difficulty": "4400000",
+    "min_payout": "10000000000000000",
+    "max_payout": "50000000000000000",
+    "auto_payout": "10000000000000000",
+    "explorer_transaction_url": "https://sepolia.basescan.org/tx/"
+  },
+  "hour_budget": "50000000000000000",
+  "day_budget": "250000000000000000",
+  "liability_limit": "250000000000000000",
+  "challenge_lifetime_seconds": 300,
+  "proofs_per_challenge": 16,
+  "max_open_challenges_per_session": 2,
+  "inventory_max_age_seconds": 300,
+  "sessions_per_minute": 30,
+  "max_sessions": 10000
+}

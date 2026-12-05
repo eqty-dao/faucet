@@ -16,26 +16,26 @@ export function formatTokens(value, decimals) {
   return `${number / scale}${fraction ? `.${fraction}` : ''}`;
 }
 
-export function presentPolicy(status, assets) {
-  if (status?.protocol_version !== 1 || typeof status.available !== 'boolean' || !Array.isArray(assets) || assets.length !== 1) throw new Error('Unavailable policy');
+export function presentPolicy(status, assets, native = false) {
+  if (status?.protocol_version !== (native ? 2 : 1) || typeof status.available !== 'boolean' || !Array.isArray(assets) || assets.length !== 1) throw new Error('Unavailable policy');
   const asset = assets[0];
-  if (asset.network !== 'base-sepolia' || asset.chain_id !== 84532 || asset.token?.toLowerCase() !== TOKEN || asset.symbol !== 'EQTY' || asset.decimals !== 18) throw new Error('Service asset does not match the intended Base Sepolia EQTY deployment');
+  if (asset.network !== 'base-sepolia' || asset.chain_id !== 84532 || (native ? asset.token !== null || asset.symbol !== 'ETH' : asset.token?.toLowerCase() !== TOKEN || asset.symbol !== 'EQTY') || asset.decimals !== 18) throw new Error('Service asset does not match the intended Base Sepolia EQTY deployment');
   if (typeof asset.available !== 'boolean' || !Number.isInteger(asset.policy_version) || asset.policy_version < 1 || asset.policy_version > 0xffffffff) throw new Error('Invalid policy version');
   if (integer(asset.reward) === 0n || integer(asset.difficulty, (1n << 64n) - 1n) === 0n || integer(asset.min_payout) === 0n || integer(asset.max_payout) < integer(asset.min_payout)) throw new Error('Invalid work policy');
   const available = status.available && asset.available;
   return {
     available,
     label: available ? 'Available' : 'New work temporarily paused',
-    detail: available ? 'Ready to earn test EQTY on Base Sepolia.' : 'Your saved credit is kept. Check back later to continue.',
-    reward: `${formatTokens(asset.reward, asset.decimals)} test EQTY`,
+    detail: available ? `Ready to earn test ${asset.symbol} on Base Sepolia.` : 'Your saved credit is kept. Check back later to continue.',
+    reward: `${formatTokens(asset.reward, asset.decimals)} test ${asset.symbol}`,
     difficulty: integer(asset.difficulty).toString(),
-    minimum: `${formatTokens(asset.min_payout, asset.decimals)} test EQTY`,
-    maximum: `${formatTokens(asset.max_payout, asset.decimals)} test EQTY`,
+    minimum: `${formatTokens(asset.min_payout, asset.decimals)} test ${asset.symbol}`,
+    maximum: `${formatTokens(asset.max_payout, asset.decimals)} test ${asset.symbol}`,
     version: `Policy ${asset.policy_version}`,
   };
 }
 
-export async function fetchPolicy(fetcher = fetch) {
+export async function fetchPolicy(fetcher = fetch, native = false) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
@@ -44,8 +44,8 @@ export async function fetchPolicy(fetcher = fetch) {
       if (!response.ok) throw new Error('Service unavailable');
       return response.json();
     };
-    const [status, assets] = await Promise.all([read('/api/v1/status'), read('/api/v1/assets')]);
-    return presentPolicy(status, assets);
+    const [status, assets] = await Promise.all([read(`/api/v${native ? 2 : 1}/status`), read(`/api/v${native ? 2 : 1}/assets`)]);
+    return presentPolicy(status, assets, native);
   } finally {
     controller.abort();
     clearTimeout(timeout);
@@ -58,20 +58,24 @@ if (typeof document !== 'undefined') {
   async function refresh() {
     if (busy) return;
     busy = true;
+    const selected = document.getElementById("asset-selection").value;
     try {
-      const policy = await fetchPolicy();
+      const policy = await fetchPolicy(fetch, selected === "eth");
+      if (selected !== document.getElementById('asset-selection').value) return;
       text('status', policy.label);
       document.getElementById('status').dataset.state = policy.available ? 'available' : 'paused';
       text('status-detail', policy.detail);
       for (const [id, value] of Object.entries({ reward: policy.reward, difficulty: policy.difficulty, minimum: policy.minimum, maximum: policy.maximum, 'policy-version': policy.version })) text(id, value);
     } catch {
+      if (selected !== document.getElementById('asset-selection').value) return;
       text('status', 'Service unavailable');
       document.getElementById('status').dataset.state = 'unavailable';
       text('status-detail', 'We could not load the current service status. Please check again later.');
       for (const id of ['reward', 'difficulty', 'minimum', 'maximum']) text(id, 'Unavailable');
       text('policy-version', 'Policy unavailable');
-    } finally { busy = false; }
+    } finally { busy = false; if (selected !== document.getElementById("asset-selection").value) refresh(); }
   }
+  document.getElementById("asset-selection").addEventListener("change", refresh);
   let feedbackTimeout;
   for (const button of document.querySelectorAll('[data-copy]')) {
     button.addEventListener('click', async () => {

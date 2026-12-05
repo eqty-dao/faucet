@@ -24,7 +24,8 @@ pub struct AssetPolicy {
     pub id: String,
     pub network: String,
     pub chain_id: u64,
-    pub token: Address,
+    /// None identifies the native currency; Some identifies an ERC20 contract.
+    pub token: Option<Address>,
     pub symbol: String,
     pub decimals: u8,
     pub policy_version: u32,
@@ -48,8 +49,9 @@ impl Policy {
             || a.id.len() > 80
             || a.network != "base-sepolia"
             || a.chain_id != 84532
-            || a.token == Address::default()
-            || a.symbol != "EQTY"
+            || a.token == Some(Address::default())
+            || (a.token.is_some() && a.symbol != "EQTY")
+            || (a.token.is_none() && (a.symbol != "ETH" || a.decimals != 18))
             || a.decimals > 38
             || a.policy_version == 0
             || a.reward.0 == 0
@@ -103,7 +105,8 @@ impl Policy {
 /// An observation from a trusted inventory adapter, never a public HTTP request.
 pub struct InventorySnapshot {
     pub chain_id: u64,
-    pub token: Address,
+    /// None identifies the native currency; Some identifies an ERC20 contract.
+    pub token: Option<Address>,
     pub balance: Amount,
     pub gas_sufficient: bool,
     pub rpc_healthy: bool,
