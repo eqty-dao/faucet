@@ -67,7 +67,7 @@ async fn fund(service: &Service, balance: u128) {
     service
         .update_inventory(InventorySnapshot {
             chain_id: 84532,
-            token: Address([7; 20]),
+            token: Some(Address([7; 20])),
             balance: Amount(balance),
             gas_sufficient: true,
             rpc_healthy: true,
@@ -438,7 +438,7 @@ async fn authentication_tamper_inventory_pause_and_immutable_policy() {
     service
         .update_inventory(InventorySnapshot {
             chain_id: 84532,
-            token: Address([7; 20]),
+            token: Some(Address([7; 20])),
             balance: Amount(14),
             gas_sufficient: false,
             rpc_healthy: true,

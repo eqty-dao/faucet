@@ -80,25 +80,24 @@ impl Worker {
         if self.rpc.chain().await? != self.policy.chain_id {
             return self.fault("rpc_chain_mismatch").await;
         }
-        let code = self.rpc.code(self.policy.token, block).await?;
+        let Some(token) = self.policy.token else {
+            return Ok(());
+        };
+        let code = self.rpc.code(token, block).await?;
         if Hash32(keccak256(&code).into()) != self.policy.code_hash {
             return self.fault("token_code_mismatch").await;
         }
         let symbol = Erc20::symbolCall::abi_decode_returns_validate(
             &self
                 .rpc
-                .eth_call(self.policy.token, &Erc20::symbolCall {}.abi_encode(), block)
+                .eth_call(token, &Erc20::symbolCall {}.abi_encode(), block)
                 .await?,
         )
         .map_err(|_| unavailable())?;
         let decimals = Erc20::decimalsCall::abi_decode_returns_validate(
             &self
                 .rpc
-                .eth_call(
-                    self.policy.token,
-                    &Erc20::decimalsCall {}.abi_encode(),
-                    block,
-                )
+                .eth_call(token, &Erc20::decimalsCall {}.abi_encode(), block)
                 .await?,
         )
         .map_err(|_| unavailable())?;
@@ -136,21 +135,25 @@ impl Worker {
             return self.fault("finalized_anchor_changed").await;
         }
         self.identity(block).await?;
-        let tokens = Erc20::balanceOfCall::abi_decode_returns_validate(
-            &self
-                .rpc
-                .eth_call(
-                    self.policy.token,
-                    &Erc20::balanceOfCall {
-                        account: eth_address(self.policy.signer),
-                    }
-                    .abi_encode(),
-                    block,
-                )
-                .await?,
-        )
-        .map_err(|_| unavailable())?;
         let native = self.rpc.balance(self.policy.signer, block).await?;
+        let tokens = if let Some(token) = self.policy.token {
+            Erc20::balanceOfCall::abi_decode_returns_validate(
+                &self
+                    .rpc
+                    .eth_call(
+                        token,
+                        &Erc20::balanceOfCall {
+                            account: eth_address(self.policy.signer),
+                        }
+                        .abi_encode(),
+                        block,
+                    )
+                    .await?,
+            )
+            .map_err(|_| unavailable())?
+        } else {
+            U256::from(native.0)
+        };
         if self.rpc.block(&format!("0x{block:x}")).await?.hash != finalized.hash {
             return Err(unavailable());
         }
@@ -261,7 +264,11 @@ impl Worker {
             return Err(unavailable());
         }
         let input = transfer_data(job.recipient, job.payout.amount);
-        let transaction = json!({"from":self.policy.signer,"to":self.policy.token,"data":format!("0x{}",hex::encode(input))});
+        let transaction = if let Some(token) = self.policy.token {
+            json!({"from":self.policy.signer,"to":token,"data":format!("0x{}",hex::encode(input))})
+        } else {
+            json!({"from":self.policy.signer,"to":job.recipient,"value":format!("0x{:x}",job.payout.amount.0),"data":"0x"})
+        };
         let result = bytes(
             &self
                 .rpc
@@ -271,7 +278,10 @@ impl Worker {
                 )
                 .await?,
         )?;
-        if !Erc20::transferCall::abi_decode_returns_validate(&result).map_err(|_| unavailable())? {
+        if self.policy.token.is_some()
+            && !Erc20::transferCall::abi_decode_returns_validate(&result)
+                .map_err(|_| unavailable())?
+        {
             return self.fault("token_transfer_returned_false").await;
         }
         let gas = quantity(
@@ -419,7 +429,7 @@ impl Worker {
         let block = word(&receipt.block_number)?;
         if receipt.transaction_hash != attempt.hash
             || receipt.from != self.policy.signer
-            || receipt.to != Some(self.policy.token)
+            || receipt.to != Some(self.policy.token.unwrap_or(job.recipient))
         {
             return self.fault("receipt_identity_mismatch").await;
         }
@@ -443,9 +453,10 @@ impl Worker {
             return self.fault("invalid_receipt_status").await;
         }
         if status == 1
+            && self.policy.token.is_some()
             && !valid_transfer(
                 receipt,
-                self.policy.token,
+                self.policy.token.ok_or_else(unavailable)?,
                 self.policy.signer,
                 job.recipient,
                 job.payout.amount,
@@ -459,6 +470,25 @@ impl Worker {
                 )
                 .await?;
             return self.fault("missing_expected_transfer").await;
+        }
+        if self.policy.token.is_none() {
+            let transaction: Option<crate::rpc::Transaction> = self
+                .rpc
+                .call("eth_getTransactionByHash", json!([attempt.hash]))
+                .await?;
+            let Some(transaction) = transaction else {
+                return Err(unavailable());
+            };
+            if transaction.hash != attempt.hash
+                || transaction.from != self.policy.signer
+                || transaction.to != Some(job.recipient)
+                || quantity(&transaction.value)? != job.payout.amount.0
+                || Some(word(&transaction.nonce)?) != job.nonce
+                || !bytes(&transaction.input)?.is_empty()
+                || transaction.block_hash != Some(receipt.block_hash)
+            {
+                return self.fault("native_transaction_mismatch").await;
+            }
         }
         let gas = quantity(&receipt.gas_used)?;
         let price = quantity(&receipt.effective_gas_price)?;

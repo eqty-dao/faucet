@@ -60,7 +60,9 @@ jobs:
           IMAGE: ghcr.io/eqty-dao/faucet-service:sha-${{ github.sha }}
           REVISION: ${{ steps.source.outputs.revision }}
           VERSION: ${{ steps.source.outputs.version }}
-        run: python3 scripts/smoke-service-image.py --image "$IMAGE" --revision "$REVISION" --version "$VERSION"
+        run: |
+          python3 scripts/smoke-service-image.py --image "$IMAGE" --revision "$REVISION" --version "$VERSION"
+          python3 scripts/smoke-service-image.py --asset eth --image "$IMAGE" --revision "$REVISION" --version "$VERSION"
       - if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
@@ -116,7 +118,7 @@ jobs:
           printf '%s\n' "$FAUCET_DEPLOY_SSH_KEY" > "$RUNNER_TEMP/faucet-key"
           printf '%s\n' "$FAUCET_DEPLOY_KNOWN_HOSTS" > "$RUNNER_TEMP/faucet-known-hosts"
           ssh_options=(-i "$RUNNER_TEMP/faucet-key" -l "$FAUCET_DEPLOY_USER" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$RUNNER_TEMP/faucet-known-hosts")
-          tar -cf "$RUNNER_TEMP/faucet-release.tar" deploy/compose.yaml scripts/deploy-service.py
+          tar -cf "$RUNNER_TEMP/faucet-release.tar" deploy/compose.yaml deploy/compose-native.yaml scripts/deploy-service.py
           ssh "${ssh_options[@]}" -- "$FAUCET_DEPLOY_HOST" "umask 077; mkdir -p \"\$HOME/eqty-faucet/releases/$GITHUB_SHA\"; tar -xf - -C \"\$HOME/eqty-faucet/releases/$GITHUB_SHA\"" < "$RUNNER_TEMP/faucet-release.tar"
           printf '%s' "$GHCR_TOKEN" | ssh "${ssh_options[@]}" -- "$FAUCET_DEPLOY_HOST" "umask 077; mkdir -p \"\$HOME/eqty-faucet/.docker-deploy\"; export DOCKER_CONFIG=\"\$HOME/eqty-faucet/.docker-deploy\"; docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
           ssh "${ssh_options[@]}" -- "$FAUCET_DEPLOY_HOST" bash -s -- "$GITHUB_SHA" "$FAUCET_IMAGE" <<'REMOTE'
@@ -124,6 +126,9 @@ jobs:
           export DOCKER_CONFIG="$HOME/eqty-faucet/.docker-deploy"
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           python3 "$HOME/eqty-faucet/releases/$1/scripts/deploy-service.py" --release "$HOME/eqty-faucet/releases/$1" --image "$2"
+          if test -f "$HOME/eqty-faucet-eth/runtime.env"; then
+            python3 "$HOME/eqty-faucet/releases/$1/scripts/deploy-service.py" --asset eth --release "$HOME/eqty-faucet/releases/$1" --image "$2"
+          fi
           REMOTE
           # Initial edge handoff and ACME issuance can follow private backend readiness.
           # Keep the public TLS gate mandatory and bounded during that coordinated rollout.

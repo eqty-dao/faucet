@@ -56,3 +56,23 @@ fn valid_work_cannot_be_redirected_or_repriced() {
     changed.reward.0 += 1;
     assert!(verify(&changed, &proof).is_err());
 }
+
+#[test]
+fn native_domain_is_distinct_and_v1_identity_cannot_be_relabelled() {
+    let fixture: Value = serde_json::from_str(eqty_faucet_protocol::CONFORMANCE_VECTORS).unwrap();
+    let erc20: Challenge = serde_json::from_value(fixture["challenge"].clone()).unwrap();
+    let mut native = erc20.clone();
+    native.token = None;
+    assert!(native.validate().is_err());
+    native.protocol_version = 2;
+    native.difficulty = Word(2);
+    assert_ne!(native.digest().unwrap(), erc20.digest().unwrap());
+    let mut solver = Solver::new(&native, Mode::Compiled).unwrap();
+    let proof = (0..).find_map(|n| solver.attempt(n)).unwrap();
+    verify(&native, &proof).unwrap();
+    let mut forged = native.clone();
+    forged.token = erc20.token;
+    assert!(verify(&forged, &proof).is_err());
+    native.protocol_version = 1;
+    assert!(verify(&native, &proof).is_err());
+}

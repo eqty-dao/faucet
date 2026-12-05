@@ -32,7 +32,8 @@ sol! {
 pub struct PayoutPolicy {
     pub version: u32,
     pub chain_id: u64,
-    pub token: Address,
+    /// None identifies the native currency; Some identifies an ERC20 contract.
+    pub token: Option<Address>,
     pub code_hash: Hash32,
     pub signer: Address,
     pub required_confirmations: u64,
@@ -61,9 +62,10 @@ impl PayoutPolicy {
             .ok_or_else(Error::configuration)?;
         if self.version == 0
             || self.chain_id != 84532
-            || self.token == Address::default()
+            || self.token == Some(Address::default())
             || self.signer == Address::default()
-            || self.code_hash == Hash32::default()
+            || (self.token.is_some() && self.code_hash == Hash32::default())
+            || (self.token.is_none() && self.code_hash != Hash32::default())
             || !(1..=1_000_000).contains(&self.required_confirmations)
             || !(21000..=1_000_000).contains(&self.max_gas)
             || self.max_fee_per_gas.0 == 0
@@ -170,10 +172,18 @@ impl Signer {
             gas_limit: policy.max_gas,
             max_fee_per_gas: fee,
             max_priority_fee_per_gas: priority,
-            to: TxKind::Call(eth_address(policy.token)),
-            value: U256::ZERO,
+            to: TxKind::Call(eth_address(policy.token.unwrap_or(recipient))),
+            value: if policy.token.is_none() {
+                U256::from(amount.0)
+            } else {
+                U256::ZERO
+            },
             access_list: Default::default(),
-            input: Bytes::from(transfer_data(recipient, amount)),
+            input: if policy.token.is_none() {
+                Bytes::new()
+            } else {
+                Bytes::from(transfer_data(recipient, amount))
+            },
         };
         let signature = self
             .key

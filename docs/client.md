@@ -86,3 +86,9 @@ cargo run --locked -p eqty-faucet-client --example bounded -- http://127.0.0.1:P
 ```
 
 Tested failure paths include lost proof/payout responses, interrupted proof recovery, resumed targets, pending payout reconciliation/confirmation, stale proofs, overload, wrong-recipient challenges, insecure endpoints, authenticated redirects, private state and locking. The release CI runs the library and real CLI integration tests on Linux/macOS x64 and ARM64, plus Windows x64 MSVC. Real test-EQTY receipts were verified independently through the published library and the package-manager-installed CLI. Local fixture transactions remain simulated; public availability and currently verified package versions are recorded in the [release guide](releases.md).
+
+## Native Base Sepolia ETH
+
+Select ETH explicitly on each command: `eqty-faucet --asset eth mine --address 0xYOUR_ADDRESS --amount 0.01`, then `eqty-faucet --asset eth status` or `eqty-faucet --asset eth payout --wait 30s`. The Rust library embeds the native `/api/v2` endpoint through `FaucetAsset::Eth.endpoint()`; call `prepare_asset(FaucetAsset::Eth, "base-sepolia", recipient)`. Existing `prepare` calls select EQTY. Native CLI state defaults to an `eth` subdirectory; custom state directories remain endpoint, asset and recipient bound.
+
+Amounts and output use the selected asset's symbol and decimals. A 0.01-ETH target means new credit, not an already confirmed receipt. Existing v1 EQTY sessions and canonical proof bytes remain compatible. Native protocol v2 represents the currency with `token: null`; clients must not invent an ERC20 contract address. Never use ETH earned credit as spendable gas until its payout is confirmed.

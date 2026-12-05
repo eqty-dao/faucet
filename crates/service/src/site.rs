@@ -71,6 +71,15 @@ pub fn router() -> Router {
             }),
         )
         .route(
+            "/openapi-native.json",
+            get(|| {
+                resource(
+                    include_str!("../../../docs/openapi-native.json"),
+                    "application/json",
+                )
+            }),
+        )
+        .route(
             "/robots.txt",
             get(|| resource("User-agent: *\nAllow: /\n", "text/plain; charset=utf-8")),
         )

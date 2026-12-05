@@ -34,3 +34,9 @@ An exact retry of an accepted proof returns its original credited amount and `du
 Payout creation requires a persisted UUID `Idempotency-Key` header and amount. Repeating the same request returns the same job; reusing a key for a different amount is an `idempotency_conflict`. `queued`, `prepared`, `broadcast` and `reconciling` are not successful receipt of tokens. Only `confirmed` settles credit after the required on-chain checks. `failed` may release reserved credit only after definitive failure. Response loss and RPC timeouts must preserve reservation until reconciliation.
 
 Temporary capacity/treasury pauses and overload errors include a retry hint. They do not authorize infinite client retries, longer CPU limits, or changing recipients/assets. A server-side challenge reservation covers the maximum proof count until expiry, so independent clients cannot oversubscribe its quoted reward.
+
+## Native protocol v2
+
+`/api/v1` remains ERC20 EQTY only, with unchanged canonical bytes and JSON. Native Base Sepolia ETH is served separately at `/api/v2`, with the same routes and authentication semantics, `protocol_version: 2` and `token: null`. A non-null token requires v1, and a null token requires v2. Native challenges begin with the exact bytes `eqty-faucet/pow/v2\0native\0hashwx-v1\0`, then the same ordered fixed-width fields as v1 except that no token address bytes are written. Version, chain, recipient, reward and session remain bound. Native and ERC20 proofs are not interchangeable. See [native OpenAPI](openapi-native.json).
+
+Native payouts sign an EIP1559 call with the recipient as `to`, the payout in `value`, and empty input. Reconciliation checks the canonical finalized receipt and transaction hash, sender, recipient, nonce, value and input. Native transfers require no ERC20 event. Failed receipts restore principal credit exactly once and account for actual execution, L1 and operator fees.

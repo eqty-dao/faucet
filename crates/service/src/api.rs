@@ -42,7 +42,13 @@ async fn admit(
     request: axum::extract::Request,
     next: Next,
 ) -> Response {
-    if request.uri().path() == "/api/v1/health/live" {
+    if request.uri().path()
+        == if state.service.policy().asset.token.is_some() {
+            "/api/v1/health/live"
+        } else {
+            "/api/v2/health/live"
+        }
+    {
         return axum::Json(Health {
             status: "live".into(),
         })
@@ -134,7 +140,13 @@ async fn dispatch(
         error.status = rejection.status();
         error
     })?;
-    let Some(path) = uri.path().strip_prefix("/api/v1/") else {
+    let version = if service.policy().asset.token.is_some() {
+        API_VERSION
+    } else {
+        2
+    };
+    let prefix = format!("/api/v{version}/");
+    let Some(path) = uri.path().strip_prefix(&prefix) else {
         return Err(Error::new(ErrorCode::UnsupportedVersion));
     };
     match (method.clone(), path) {
@@ -154,16 +166,16 @@ async fn dispatch(
         }
         (Method::GET, "build") => {
             return Ok(json(
-                serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"source_revision":option_env!("FAUCET_BUILD_REVISION").unwrap_or("unreleased"),"protocol_version":API_VERSION}),
+                serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"source_revision":option_env!("FAUCET_BUILD_REVISION").unwrap_or("unreleased"),"protocol_version":version}),
             ));
         }
         (Method::GET, "status") => {
             let available = service.asset().await?.available;
             return Ok(json(ServiceStatus {
-                protocol_version: API_VERSION,
+                protocol_version: version,
                 available,
                 message: if available {
-                    "test EQTY issuance available"
+                    "test asset issuance available"
                 } else {
                     "issuance paused or capacity/treasury unavailable; existing credit is preserved"
                 }

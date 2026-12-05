@@ -63,3 +63,13 @@ endpoint('get','/sessions/{session_id}/payouts/{payout_id}','Read durable payout
 spec={'openapi':'3.1.0','info':{'title':'EQTY Faucet','version':'1.0.0','description':'V1 test EQTY ERC-20 only. No native gas distribution. Requires persistent budget reservations and exactly-once credit/payout semantics.'},'servers':[{'url':'https://faucet.eqty.me/api/v1'}],'paths':paths,'components':{'securitySchemes':{'sessionBearer':{'type':'http','scheme':'bearer','description':'Opaque session resume token. Never send to another origin or follow redirects with it.'}},'schemas':S}}
 (ROOT/'docs/openapi.json').write_text(json.dumps(spec,indent=2)+'\n')
 print('Wrote docs/openapi.json')
+
+import copy
+native = copy.deepcopy(spec)
+native['info']['version'] = '2.0.0'
+native['info']['description'] = 'Native Base Sepolia ETH only. Separate sessions and domain-separated proof-of-work; token is null, never a contract sentinel.'
+native['servers'] = [{'url':'https://faucet.eqty.me/api/v2'}]
+for name in ['Asset','Challenge']:
+    native['components']['schemas'][name]['properties']['token'] = {'type':'null','description':'Native ETH, not an ERC20 contract.'}
+native['components']['schemas']['Challenge']['properties']['protocol_version']['const'] = 2
+(ROOT/'docs/openapi-native.json').write_text(json.dumps(native,indent=2)+'\n')
