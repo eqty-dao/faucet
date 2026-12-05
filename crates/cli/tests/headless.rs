@@ -259,3 +259,41 @@ async fn automatic_agent_errors_and_explicit_format_conflicts_are_predictable() 
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("cannot be used with"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn native_cli_selects_eth_and_resumes_with_correct_units() {
+    let service = TestService::start_asset(true, Faults::default(), true).await;
+    let state = tempfile::tempdir().unwrap();
+    let mined = cli(
+        &service.endpoint,
+        state.path(),
+        &[
+            "--asset",
+            "eth",
+            "mine",
+            "--address",
+            "0x0505050505050505050505050505050505050505",
+            "--threads",
+            "1",
+            "--amount",
+            "0.000000000000000005",
+            "--duration",
+            "10s",
+        ],
+    )
+    .await;
+    let records = events(&mined);
+    assert_eq!(records.last().unwrap()["summary"]["earned_this_run"], "5");
+    let status = events(
+        &cli(
+            &service.endpoint,
+            state.path(),
+            &["--asset", "eth", "status"],
+        )
+        .await,
+    );
+    assert_eq!(status[0]["status"]["asset"]["symbol"], "ETH");
+    assert_eq!(status[0]["status"]["balance"]["paid"], "3");
+    let mismatch = cli(&service.endpoint, state.path(), &["status"]).await;
+    assert!(!mismatch.status.success());
+}
