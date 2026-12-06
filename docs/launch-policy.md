@@ -48,6 +48,7 @@ Native ETH is an independent asset on Base Sepolia, with its own signer, databas
 
 | Setting | Native ETH |
 | --- | --- |
+| Asset policy / API protocol version | 1 / 2 |
 | Reward / HashWX difficulty | 0.00025 ETH / 4,400,000 |
 | Minimum and automatic payout | 0.01 ETH |
 | Maximum single payout | 0.05 ETH |
@@ -59,3 +60,5 @@ Native ETH is an independent asset on Base Sepolia, with its own signer, databas
 The other work, confirmation and retry limits follow the EQTY pilot above. Forty proofs earn 0.01 ETH, approximately 6.7 CPU minutes at the reference rate, with random completion time. Maximum issuance is 7.5 ETH in 30 days; unused allowance is not consumed. Principal, earned credit and outstanding challenges share native backing with gas reservations and the operating floor. Payout principal is already part of earned liabilities and is not reserved twice. Gas-only daily accounting includes actual Base execution, L1 and operator fees.
 
 [FundingVault request #149](https://github.com/ethpandaops/fundingvault/issues/149) asks for 10 Ethereum Sepolia ETH/month, to bridge to Base Sepolia. Submitted does not mean approved or funded. The verified receiving address is `0x2af1ab2c3ab2bf75268fc4d26786c34774beb7f6`, also published in the TXT record at faucet.eqty.me. Keep this grant receiving address separate from the dedicated native Base Sepolia payout signer. No mainnet funds are involved.
+
+The operator treasury seeded the dedicated native signer `0xb32533ab041a9829b570ceeb86ec0617939f3b89` with 0.1 Base Sepolia ETH. The first 0.01-ETH owned-recipient payout was finalized with [transaction 0xacbc390b...](https://sepolia.basescan.org/tx/0xacbc390bab6b5a42f4bac59ee6de15649052448539a38c9e3c06a73235b08385), costing 630,011,191,163 wei in actual Base fees. This seed and acceptance payment are separate from the pending FundingVault request.
