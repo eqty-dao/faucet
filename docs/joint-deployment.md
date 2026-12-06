@@ -1,6 +1,6 @@
 # Joint mining deployment and ledger migration
 
-This revision is local and awaits page review before pushing. Deploy it only after preparing a verified import. Do not start it against either legacy database: joint startup refuses a `public.faucet_assets` ledger rather than hiding it behind empty schemas.
+Release 0.3.0 is deployed after the approved page review, verified import, reverse-export rehearsal and encrypted backup recovery. For subsequent cutovers, prepare a verified import first. Do not start it against either legacy database: joint startup refuses a `public.faucet_assets` ledger rather than hiding it behind empty schemas.
 
 ## Runtime
 
