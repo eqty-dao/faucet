@@ -23,6 +23,13 @@ root.mkdir(mode=0o700, parents=True, exist_ok=True)
 for name in ['runtime.env', 'policy.json', 'payout-policy.json', 'secrets/signer.key', 'secrets/postgres-password']:
     if not (root / name).is_file():
         raise SystemExit('missing operator-provisioned configuration: ' + name)
+joint = (root / 'joint.enabled').is_file()
+if joint:
+    if args.asset != 'eqty':
+        raise SystemExit('joint service owns both assets')
+    for name in ['native-policy.json', 'native-payout-policy.json', 'secrets/native-signer.key']:
+        if not (root / name).is_file():
+            raise SystemExit('missing joint configuration: ' + name)
 if args.asset == 'eth':
     native = json.loads((root / 'payout-policy.json').read_text())
     other = root.parent / 'eqty-faucet' / 'payout-policy.json'
@@ -40,13 +47,18 @@ with (root / 'deploy.lock').open('w') as lock:
     with os.fdopen(descriptor, 'w') as output:
         output.write('FAUCET_IMAGE=' + args.image + '\n')
     # Validate before activating files. The explicit project directory resolves operator configuration.
-    subprocess.run(['docker', 'compose', '--project-directory', str(root), '--env-file', str(temporary), '-f', str(candidate), 'config', '--quiet'], check=True)
+    overrides = ['-f', str(args.release.resolve() / 'deploy/compose-joint.yaml')] if joint else []
+    subprocess.run(['docker', 'compose', '--project-directory', str(root), '--env-file', str(temporary), '-f', str(candidate), *overrides, 'config', '--quiet'], check=True)
     if interpolation.exists():
         shutil.copyfile(interpolation, root / 'image.env.previous')
     shutil.copyfile(candidate, root / 'compose.yaml.new')
     os.replace(root / 'compose.yaml.new', root / 'compose.yaml')
+    if joint:
+        shutil.copyfile(args.release.resolve() / 'deploy/compose-joint.yaml', root / 'compose-joint.yaml')
     os.replace(temporary, interpolation)
     compose = ['docker', 'compose', '--project-directory', str(root), '--env-file', str(interpolation), '-f', str(root / 'compose.yaml')]
+    if joint:
+        compose += ['-f', str(root / 'compose-joint.yaml')]
     subprocess.run([*compose, 'pull', 'service', 'db'], check=True)
     subprocess.run([*compose, 'up', '-d', '--wait', 'db'], check=True)
     subprocess.run([*compose, 'up', '-d', '--no-deps', '--wait', 'service'], check=True)

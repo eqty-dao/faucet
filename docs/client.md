@@ -1,48 +1,30 @@
-# Headless client
+# Client library and CLI
 
-The Rust library and CLI implement the same flow. Check [GitHub Releases](https://github.com/eqty-dao/faucet/releases) for published client versions, the [release guide](releases.md) for package-channel publication gates, and the public `/api/v1/status` and `/api/v1/assets` before starting work. Public deployment acceptance is tracked separately in the [deployment guide](deployment.md). The local test fixture exercises real HashWX work and HTTP, but its balances and transaction hashes are simulated, in memory, and have no on-chain value.
-
-## Local development
-
-Install Rust 1.97.1 and a C11 compiler. HTTPS uses the system trust store; Linux source/archive users also need the distribution's `ca-certificates` package. The Ubuntu package declares this runtime dependency. Build the client from this repository:
+The joint client uses `https://faucet.eqty.me/api/v3`. A single proof earns ETH and EQTY atomically; it never runs a second solver for the companion reward.
 
 ```sh
-cargo build --release --locked -p eqty-faucet
-cargo run --locked -p eqty-faucet-client --features test-support --example test_service
-```
-
-Keep the fixture running. Copy its printed loopback endpoint into another terminal. Use a new state directory under a directory you own. The client creates it with mode 0700 on Unix; an existing shared directory is rejected. Replace the address with your own test recipient if desired. The fixture does not send tokens.
-
-```sh
-target/release/eqty-faucet --endpoint http://127.0.0.1:PORT/api/v1 --state-dir ./local-session --json mine --address 0x0505050505050505050505050505050505050505 --threads 1 --amount 0.000005 --duration 30s
-target/release/eqty-faucet --endpoint http://127.0.0.1:PORT/api/v1 --state-dir ./local-session --json status
-```
-
-The fixture uses six decimals, one base unit per proof, and automatic payouts at three base units. These are deliberately easy test values, not production economics. Stop it with Ctrl-C. Restarting the fixture resets its server state; start a new client state directory for that new fixture instance. The fixture is compiled only with the explicit `test-support` feature, not into a normal client build.
-
-## Commands and limits
-
-Normal use embeds `https://faucet.eqty.me/api/v1`:
-
-```sh
-eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10
+eqty-faucet mine --address 0xYOUR_ADDRESS
+eqty-faucet mine --address 0xYOUR_ADDRESS --until 10 EQTY
+eqty-faucet mine --address 0xYOUR_ADDRESS --until 0.01 ETH
+eqty-faucet mine --address 0xYOUR_ADDRESS --duration 5m
+eqty-faucet mine --address 0xYOUR_ADDRESS --continuous
 eqty-faucet status
 eqty-faucet payout --wait 30s
 ```
 
-These production commands require the service to be deployed. `--amount` accepts a decimal test-EQTY amount and counts newly earned credit in this invocation, excluding prior credit recovered on startup. Amounts use integer arithmetic, with precision from the advertised asset. Supply `--duration` with `--amount` to enforce both bounds. Specify `--amount` to choose how much to earn; there is no implicit time limit. A duration-only run remains supported. `--until` remains a compatibility alias for `--amount`. One CPU thread is the default; 1 through 256 threads and durations up to 24 hours are accepted. No daemon or automatic background startup exists.
+Base Sepolia and one CPU thread are defaults. Without explicit bounds, the client uses the larger of the proof counts needed to reach each minimum payout. At the approved policy, 40 proofs earn 0.01 ETH and 10 EQTY. `--until AMOUNT ASSET` counts newly earned credit this run, excluding existing balances; the target rounds up to whole proofs. `--duration` alone is time-bounded; combined with `--until`, whichever bound is reached first stops the run. `--continuous` conflicts with both. Ctrl-C stops local workers and keeps uncertain requests for recovery.
 
-A token target may span several automatic payouts and may exceed the single-payout maximum. Mining credits work in whole proofs, so an arbitrary target can be exceeded by less than one proof reward. The target measures earned credit, not confirmed receipt: credit below the payout minimum remains saved and pending transfers must still be followed to confirmation.
+The default joint state lives under the OS user's normal faucet directory, in `joint/eth` and `joint/eqty`. A custom `--state-dir` contains those two children. Both use the same joint session credential with isolated payout intents. Old state is retained: explicit `--asset eqty` or `--asset eth` selects legacy status/payout behavior and directories. Legacy endpoints reject new single-asset work after joint migration. Do not copy or delete old state to bypass pauses.
 
-Mining stops on the first duration/target/Ctrl-C condition. Pending HTTP outcomes are persisted before transmission and recovered next time. A slow network request can outlast the mining deadline only during initial session preparation, where requests have a 15-second timeout and transient reads have at most three retries. CPU workers stop when the mining invocation returns. Run `payout --wait 30s` to follow a payout for an additional explicit bound; without `--wait`, payout returns its current state immediately. A wait timeout leaves it pending and resumes the same intent next time. Automatic payouts are reconciled while mining continues within its original limits.
+`status` reads both assets. `payout` independently handles eligible balances, skips sub-minimum balances, and resumes saved payout intents. Each amount is capped at its asset's maximum; `--wait` shares one deadline across pending transfers. Only `confirmed` establishes receipt. Automatic payouts can remain pending while bounded mining continues. A target measures credit earned, not coins already received.
 
-`status` reads current balances and pending payouts. `payout --amount AMOUNT` selects an amount; the default is available credit capped at the service maximum. When a payout already has an uncertain/pending outcome, `payout` reconciles that existing intent first, including its original amount. Starting another request requires resolving that intent. Failed payouts are reported as failures. Only a `confirmed` payout is reported as received; broadcast hashes and explorer links alone are not confirmation.
+Rust callers use `JointClient::open`, `prepare`, and `mine(JointOptions, CancellationToken, callback)`. `JointOptions::default()` sets the same safe defaults as the CLI. `Goal` selects either asset for a new-credit target. `MiningSummary.companion` contains EQTY earnings and balance. The underlying `FaucetClient` remains available for legacy state and payout recovery.
 
-V1 supports test EQTY ERC-20 on Base Sepolia, chain 84532. It does not supply native ETH or recipient gas. No recipient key, seed phrase, prior balance, browser, captcha or social account is needed.
+The JSON stream's primary asset is ETH. `companion` announces EQTY. `asset_event` contains `asset` plus nested `data`; it carries companion credit/payout events and either asset's manual payout. `stopped.summary.companion` reports EQTY, separate from the primary ETH fields. Amounts remain exact integer strings in each asset's units.
 
 ## Output selection
 
-A normal terminal shows readable test-EQTY balances, a live activity indicator, the requested amount and CPU/time limits, and payout progress. Monetary amounts use the service's decimals, and only a confirmed transfer is labelled received. Earlier session credit is shown as available credit, not as fresh earnings toward the current target.
+A normal terminal shows readable ETH and test-EQTY balances, a live activity indicator, the requested amount and CPU/time limits, and payout progress. Monetary amounts use the service's decimals, and only a confirmed transfer is labelled received. Earlier session credit is shown as available credit, not as fresh earnings toward the current target.
 
 Agent execution and redirected stdout select newline-delimited JSON automatically. Agent detection follows the letsrunit cucumber runner: nonempty `CODEX_CI`, `CLAUDECODE`, `GEMINI_CLI` or `CURSOR_AGENT` signals; desktop Codex's `CODEX_THREAD_ID` is also recognized. Empty, whitespace-only, `0` and `false` values are disabled (case-insensitive). These are formatting hints; requests use the same authentication and limits.
 
@@ -55,9 +37,11 @@ Use `--json` to force machine output, or `--human` to force readable output even
 | Event | Fields |
 | --- | --- |
 | `configured` | `asset`, `recipient`, `threads`; asset includes chain, contract, decimals and reward/payout policy |
+| `companion` | `asset`, the EQTY policy |
+| `asset_event` | `asset`, `data`, a nested credit or payout event |
 | `credited` | `credited`, `duplicate`, `balance`; a recovered duplicate describes the original credited amount, do not add it again to the current balance |
 | `payout` | `payout`, `explorer_links`; payout includes durable ID, state, hashes and confirmation count |
-| `stopped` | `summary` with `reason` (`duration`, `target`, `interrupted`), `earned_this_run`, `balance` |
+| `stopped` | `summary` with `reason` (`duration`, `target`, `interrupted`), `earned_this_run`, `balance`, optional EQTY `companion` |
 | `status` | `status` with asset, recipient, balance and pending payouts |
 | `error` | `exit_code`, `message`; no remote message or request URL is echoed |
 
@@ -79,16 +63,10 @@ Endpoints require HTTPS except literal loopback IP addresses for local tests. Cr
 
 ## Rust library
 
-Use `FaucetClient::open`, `prepare`, then `mine` with `MiningOptions`, a `CancellationToken` and an event callback. `status`, `payout` and bounded `track_payout` share the same state, validation and recovery logic. See [`bounded.rs`](../crates/client/examples/bounded.rs) for a complete foreground example. The lower-level `Api` is available when implementing a separate transport consumer, but then the caller owns persistence and reconciliation.
+Use `JointClient::open`, `prepare`, then `mine` with `JointOptions`, a `CancellationToken` and an event callback. `status`, `payout` and bounded `track_payout` share the same state, validation and recovery logic. See [`bounded.rs`](../crates/client/examples/bounded.rs) for a complete foreground example. The lower-level `Api` is available when implementing a separate transport consumer, but then the caller owns persistence and reconciliation.
 
 ```sh
-cargo run --locked -p eqty-faucet-client --example bounded -- http://127.0.0.1:PORT/api/v1 ./library-session 0x0505050505050505050505050505050505050505
+cargo run --locked -p eqty-faucet-client --example bounded -- http://127.0.0.1:PORT/api/v3 ./library-session 0x0505050505050505050505050505050505050505
 ```
 
 Tested failure paths include lost proof/payout responses, interrupted proof recovery, resumed targets, pending payout reconciliation/confirmation, stale proofs, overload, wrong-recipient challenges, insecure endpoints, authenticated redirects, private state and locking. The release CI runs the library and real CLI integration tests on Linux/macOS x64 and ARM64, plus Windows x64 MSVC. Real test-EQTY receipts were verified independently through the published library and the package-manager-installed CLI. Local fixture transactions remain simulated; public availability and currently verified package versions are recorded in the [release guide](releases.md).
-
-## Native Base Sepolia ETH
-
-Select ETH explicitly on each command: `eqty-faucet --asset eth mine --address 0xYOUR_ADDRESS --amount 0.01`, then `eqty-faucet --asset eth status` or `eqty-faucet --asset eth payout --wait 30s`. The Rust library embeds the native `/api/v2` endpoint through `FaucetAsset::Eth.endpoint()`; call `prepare_asset(FaucetAsset::Eth, "base-sepolia", recipient)`. Existing `prepare` calls select EQTY. Native CLI state defaults to an `eth` subdirectory; custom state directories remain endpoint, asset and recipient bound.
-
-Amounts and output use the selected asset's symbol and decimals. A 0.01-ETH target means new credit, not an already confirmed receipt. Existing v1 EQTY sessions and canonical proof bytes remain compatible. Native protocol v2 represents the currency with `token: null`; clients must not invent an ERC20 contract address. Never use ETH earned credit as spendable gas until its payout is confirmed.

@@ -1,0 +1,13 @@
+# Apply with compose.yaml after the offline ledger import, never as a fresh replacement.
+services:
+  service:
+    environment:
+      FAUCET_JOINT_NATIVE_POLICY_FILE: /config/native-policy.json
+      FAUCET_JOINT_NATIVE_PAYOUT_POLICY_FILE: /config/native-payout-policy.json
+      FAUCET_JOINT_NATIVE_SIGNER_KEY_FILE: /run/secrets/native-signer.key
+    volumes:
+      - ./native-policy.json:/config/native-policy.json:ro
+      - ./native-payout-policy.json:/config/native-payout-policy.json:ro
+      - ./secrets/native-signer.key:/run/secrets/native-signer.key:ro
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, '3', http://127.0.0.1:8080/api/v3/health/ready]

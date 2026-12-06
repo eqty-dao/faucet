@@ -1,6 +1,7 @@
 //! Persistent faucet accounting. The inventory adapter is trusted, not an HTTP API.
 pub mod api;
 pub mod config;
+pub mod joint;
 pub mod listener;
 pub mod metrics;
 mod payout_store;
@@ -106,6 +107,15 @@ impl From<tokio_postgres::Error> for Error {
     fn from(error: tokio_postgres::Error) -> Self {
         // Never log query parameters, bearer credentials or connection strings.
         if let Some(db) = error.as_db_error() {
+            if db.code().code() == "P0001" {
+                return Self::new(match db.message() {
+                    "joint_treasury" => ErrorCode::TreasuryUnavailable,
+                    "joint_capacity" => ErrorCode::CapacityExhausted,
+                    "joint_overloaded" => ErrorCode::Overloaded,
+                    "joint_stale" => ErrorCode::StaleChallenge,
+                    _ => ErrorCode::InvalidProof,
+                });
+            }
             eprintln!(
                 "PostgreSQL operation failed (SQLSTATE {})",
                 db.code().code()

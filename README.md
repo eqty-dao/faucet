@@ -2,9 +2,9 @@
 
 A headless CPU proof-of-work faucet for people and AI agents, promoting EQTY.
 
-**Check [public status](https://faucet.eqty.me/api/v1/status) before starting work.** Issuance can pause when capacity, treasury backing or network health is insufficient. Deployment and acceptance gates are documented in the [deployment guide](docs/deployment.md).
+**Check [public status](https://faucet.eqty.me/api/v3/status) before starting work.** Issuance can pause when capacity, treasury backing or network health is insufficient. Deployment and acceptance gates are documented in the [deployment guide](docs/deployment.md).
 
-The faucet supports **testnet EQTY ERC-20 and native ETH on Base Sepolia**. EQTY is the default; select ETH explicitly for gas. Availability and balances are separate for each asset.
+The faucet supports **testnet EQTY ERC-20 and native ETH on Base Sepolia**. Every mining action earns both assets with one solver. Base Sepolia and one CPU thread are the defaults.
 
 Components:
 
@@ -31,6 +31,14 @@ See the [protocol contract](docs/protocol.md), [OpenAPI document](docs/openapi.j
 
 Implementation order is EQFAUCET-1, EQFAUCET-4, EQFAUCET-7, EQFAUCET-2, EQFAUCET-3, EQFAUCET-5, EQFAUCET-6. See the [client guide](docs/client.md) for bounded CLI/library use and a runnable local fixture, and the [service guide](docs/service.md) for the PostgreSQL-backed API and accounting. The service starts with issuance paused; its RPC worker verifies treasury backing and reconciles recoverable payouts. [Operator instructions](docs/payouts.md) cover dedicated funding and recovery. The [agent skill](skills/eqty-faucet/SKILL.md) and buildless explanation page are served by the Rust service at `/skill.md` and `/`. Their availability/policy view comes from the same API. Public live-token, restart/restore and browser acceptance are recorded in [pilot acceptance](docs/acceptance.md). The 0.1.5 service, library/CLI, Homebrew/Scoop channels, skill and page are available; the remaining Launchpad/PPA follow-up was explicitly deferred by the operator.
 
-## Native Base Sepolia ETH
+## Mine both rewards
 
-Use `eqty-faucet --asset eth mine --address 0xYOUR_ADDRESS --amount 0.01` to earn gas, then `eqty-faucet --asset eth status` to check credit and payouts. EQTY remains the default. Each asset has separate policy, state and availability. See [native launch policy](docs/launch-policy.md#native-eth-pilot-approved-4-december-2026) and [FundingVault request](https://github.com/ethpandaops/fundingvault/issues/149); requested funding is not confirmed funding.
+```sh
+eqty-faucet mine --address 0xYOUR_ADDRESS
+eqty-faucet mine --address 0xYOUR_ADDRESS --until 20 EQTY
+eqty-faucet mine --address 0xYOUR_ADDRESS --until 0.02 ETH
+```
+
+The default stops at enough new credit for both minimum payouts (currently 0.01 ETH plus 10 EQTY). Every proof earns both rewards regardless of the goal unit. `--duration` bounds CPU work; only `--continuous` removes preset bounds. Read the [client guide](docs/client.md) and [joint deployment migration](docs/joint-deployment.md). Joint mining is a local revision pending operator preview approval and release; published 0.2.x binaries use the legacy single-asset protocol.
+
+The [FundingVault request](https://github.com/ethpandaops/fundingvault/issues/149) requests recurring Ethereum Sepolia ETH, which must be bridged to Base Sepolia. Requested funding is not confirmed funding.

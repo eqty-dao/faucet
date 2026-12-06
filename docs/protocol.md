@@ -40,3 +40,13 @@ Temporary capacity/treasury pauses and overload errors include a retry hint. The
 `/api/v1` remains ERC20 EQTY only, with unchanged canonical bytes and JSON. Native Base Sepolia ETH is served separately at `/api/v2`, with the same routes and authentication semantics, `protocol_version: 2` and `token: null`. A non-null token requires v1, and a null token requires v2. Native challenges begin with the exact bytes `eqty-faucet/pow/v2\0native\0hashwx-v1\0`, then the same ordered fixed-width fields as v1 except that no token address bytes are written. Version, chain, recipient, reward and session remain bound. Native and ERC20 proofs are not interchangeable. See [native OpenAPI](openapi-native.json).
 
 Native payouts sign an EIP1559 call with the recipient as `to`, the payout in `value`, and empty input. Reconciliation checks the canonical finalized receipt and transaction hash, sender, recipient, nonce, value and input. Native transfers require no ERC20 event. Failed receipts restore principal credit exactly once and account for actual execution, L1 and operator fees.
+
+## Joint protocol v3
+
+The [joint OpenAPI](openapi-joint.json) describes `/api/v3`. A joint session uses the same ID, recipient and bearer credential for two durable asset ledgers. Session creation and proof responses report native ETH; `/api/v3/assets` advertises ETH and EQTY. The EQTY balance and payout routes use `/api/v1/sessions/{session_id}` with that same credential. A client creates no second session and performs no second PoW.
+
+A v3 challenge retains the EQTY token, policy version and reward fields, adding required `native_reward` with the ETH asset ID, policy version and reward. Its canonical domain is `eqty-faucet/pow/v3\0joint\0hashwx-v1\0`. Append the same fields as v1 in the same order, followed by native asset ID length (u16 big endian), ASCII ID bytes, native policy version (u32 big endian) and native reward (u128 big endian). Both reward tuples are HMAC-bound and PoW-bound. V1/v2 canonical bytes remain unchanged when this field is absent.
+
+One verified proof commits both credits and both reservations atomically in PostgreSQL. Failure of either side rolls back both; duplicate retries credit neither again. Both policies must have matching chain/network, difficulty, quote size and lifetime. Shared availability requires both budgets and treasuries. Payouts retain separate signers, nonces, gas budgets and receipt rules. No accepted proof is converted into two independent HTTP submissions.
+
+After joint cutover, v1/v2 status and payout recovery remain available for old sessions. New sessions, challenges and proof submissions on those legacy routes return `unsupported_version`. Existing legacy credit and uncertain payout intents remain intact.

@@ -26,11 +26,6 @@ impl MiningOptions {
                 "threads must be between 1 and 256",
             ));
         }
-        if self.duration.is_none() && self.until.is_none() {
-            return Err(ClientError::Configuration(
-                "set a duration or per-run token target",
-            ));
-        }
         if self
             .duration
             .is_some_and(|d| d.is_zero() || d > Duration::from_secs(86400))
@@ -55,7 +50,16 @@ pub enum StopReason {
 }
 
 #[derive(Clone, Debug, Serialize)]
+pub struct CompanionSummary {
+    pub asset: Asset,
+    pub earned_this_run: Amount,
+    pub balance: Balance,
+}
+
+#[derive(Clone, Debug, Serialize)]
 pub struct MiningSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub companion: Option<CompanionSummary>,
     pub reason: StopReason,
     pub earned_this_run: Amount,
     pub balance: Balance,
@@ -64,6 +68,13 @@ pub struct MiningSummary {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
+    Companion {
+        asset: Asset,
+    },
+    AssetEvent {
+        asset: Asset,
+        data: Box<Event>,
+    },
     Configured {
         asset: Asset,
         recipient: Address,
@@ -106,11 +117,51 @@ impl FaucetClient {
         })
     }
 
+    pub(crate) async fn attach(
+        &mut self,
+        shared: &SessionCreated,
+        asset: Asset,
+    ) -> Result<(), ClientError> {
+        if let Some(state) = &self.state {
+            if state.session.session_id != shared.session_id
+                || state.session.resume_token != shared.resume_token
+                || !same_asset(&state.session.asset, &asset)
+            {
+                return Err(ClientError::SessionMismatch);
+            }
+        } else {
+            self.state = Some(SavedState {
+                version: 1,
+                endpoint: self.api.endpoint().into(),
+                session: SessionCreated {
+                    asset,
+                    ..shared.clone()
+                },
+                pending_proof: None,
+                pending_payout: None,
+            });
+            self.save()?;
+        }
+        if self
+            .state
+            .as_ref()
+            .is_some_and(|s| s.pending_proof.is_some())
+        {
+            return Err(ClientError::InvalidState);
+        }
+        self.status().await?;
+        Ok(())
+    }
+
+    pub fn endpoint(&self) -> &str {
+        self.api.endpoint()
+    }
+
     pub fn asset(&self) -> Result<&Asset, ClientError> {
         Ok(&self.session()?.asset)
     }
 
-    fn session(&self) -> Result<&SessionCreated, ClientError> {
+    pub(crate) fn session(&self) -> Result<&SessionCreated, ClientError> {
         self.state
             .as_ref()
             .map(|s| &s.session)
@@ -237,7 +288,12 @@ impl FaucetClient {
             Ok(accepted) => {
                 if accepted.challenge_id != pending.proof.challenge_id
                     || accepted.nonce != pending.proof.nonce
-                    || accepted.credited != pending.envelope.challenge.reward
+                    || Some(accepted.credited)
+                        != pending
+                            .envelope
+                            .challenge
+                            .reward_for(session.asset.token)
+                            .map(|r| r.0)
                 {
                     return Err(ClientError::InvalidResponse);
                 }
@@ -447,11 +503,32 @@ impl FaucetClient {
         cancel: CancellationToken,
         mut emit: impl FnMut(Event) -> Result<(), ClientError>,
     ) -> Result<MiningSummary, ClientError> {
+        self.mine_impl(options, false, None, cancel, &mut emit)
+            .await
+    }
+
+    pub(crate) async fn mine_impl(
+        &mut self,
+        mut options: MiningOptions,
+        continuous: bool,
+        mut companion: Option<&mut Self>,
+        cancel: CancellationToken,
+        mut emit: impl FnMut(Event) -> Result<(), ClientError>,
+    ) -> Result<MiningSummary, ClientError> {
+        if continuous && (options.until.is_some() || options.duration.is_some()) {
+            return Err(ClientError::Configuration(
+                "continuous conflicts with until and duration",
+            ));
+        }
+        if !continuous && options.until.is_none() && options.duration.is_none() {
+            options.until = Some(self.asset()?.min_payout);
+        }
         options.validate()?;
         self.session()?;
         let start = Instant::now();
         let deadline = options.duration.map(|duration| start + duration);
         let mut baseline = None;
+        let mut companion_baseline = None;
         emit(Event::Configured {
             asset: self.asset()?.clone(),
             recipient: self.session()?.recipient,
@@ -464,7 +541,7 @@ impl FaucetClient {
                 if let Some(deadline) = deadline { tokio::time::sleep_until(deadline).await; }
                 else { std::future::pending::<()>().await; }
             } => StopReason::Duration,
-            result = self.run(&options, &cancel, &mut baseline, &mut emit) => result?,
+            result = self.run(&options, &cancel, &mut baseline, &mut companion, &mut companion_baseline, &mut emit) => result?,
         };
         let earned = self
             .balance
@@ -472,7 +549,24 @@ impl FaucetClient {
             .0
             .checked_sub(baseline.unwrap_or(self.balance.earned).0)
             .ok_or(ClientError::InvalidResponse)?;
+        let companion = if let Some(client) = companion {
+            Some(CompanionSummary {
+                asset: client.asset()?.clone(),
+                earned_this_run: Amount(
+                    client
+                        .balance
+                        .earned
+                        .0
+                        .checked_sub(companion_baseline.unwrap_or(client.balance.earned).0)
+                        .ok_or(ClientError::InvalidResponse)?,
+                ),
+                balance: client.balance.clone(),
+            })
+        } else {
+            None
+        };
         let summary = MiningSummary {
+            companion,
             reason,
             earned_this_run: Amount(earned),
             balance: self.balance.clone(),
@@ -488,12 +582,30 @@ impl FaucetClient {
         options: &MiningOptions,
         cancel: &CancellationToken,
         baseline: &mut Option<Amount>,
+        companion: &mut Option<&mut Self>,
+        companion_baseline: &mut Option<Amount>,
         emit: &mut impl FnMut(Event) -> Result<(), ClientError>,
     ) -> Result<StopReason, ClientError> {
         self.submit_pending(emit).await?;
         self.reconcile_payout(emit).await?;
         self.status().await?;
         *baseline = Some(self.balance.earned);
+        if let Some(other) = companion.as_deref_mut() {
+            other.status().await?;
+            *companion_baseline = Some(other.balance.earned);
+            emit(Event::Companion {
+                asset: other.asset()?.clone(),
+            })?;
+            let asset = other.asset()?.clone();
+            other
+                .reconcile_payout(&mut |event| {
+                    emit(Event::AssetEvent {
+                        asset: asset.clone(),
+                        data: Box::new(event),
+                    })
+                })
+                .await?;
+        }
         loop {
             self.status().await?;
             if !self.asset()?.available {
@@ -506,6 +618,19 @@ impl FaucetClient {
             let session = self.session()?;
             let envelope = retry(|| self.api.challenge(session)).await?;
             validate_challenge(&envelope.challenge, session)?;
+            if let Some(other) = companion.as_deref() {
+                validate_challenge(&envelope.challenge, other.session()?)?;
+                if envelope.challenge.protocol_version != 3
+                    || envelope
+                        .challenge
+                        .native_reward
+                        .as_ref()
+                        .map(|r| r.asset_id.as_str())
+                        != Some(self.asset()?.id.as_str())
+                {
+                    return Err(ClientError::InvalidResponse);
+                }
+            }
             let mut workers = Workers::new(&envelope.challenge, options.threads, cancel)?;
             for _ in 0..envelope.challenge.max_proofs {
                 if unix_seconds()? >= envelope.challenge.expires_at {
@@ -525,6 +650,35 @@ impl FaucetClient {
                 self.save()?;
                 self.submit_pending(emit).await?;
                 self.automatic_payout(emit).await?;
+                if let Some(other) = companion.as_deref_mut() {
+                    let before = other.balance.earned;
+                    other.status().await?;
+                    let asset = other.asset()?.clone();
+                    let delta = other
+                        .balance
+                        .earned
+                        .0
+                        .checked_sub(before.0)
+                        .ok_or(ClientError::InvalidResponse)?;
+                    if delta > 0 {
+                        emit(Event::AssetEvent {
+                            asset: asset.clone(),
+                            data: Box::new(Event::Credited {
+                                credited: Amount(delta),
+                                duplicate: false,
+                                balance: other.balance.clone(),
+                            }),
+                        })?;
+                    }
+                    other
+                        .automatic_payout(&mut |event| {
+                            emit(Event::AssetEvent {
+                                asset: asset.clone(),
+                                data: Box::new(event),
+                            })
+                        })
+                        .await?;
+                }
                 let earned = self
                     .balance
                     .earned
@@ -643,11 +797,9 @@ fn validate_challenge(challenge: &Challenge, session: &SessionCreated) -> Result
     let now = unix_seconds()?;
     if challenge.session_id != session.session_id
         || challenge.chain_id != asset.chain_id
-        || challenge.token != asset.token
+        || challenge.reward_for(asset.token) != Some((asset.reward, asset.policy_version))
         || challenge.recipient != session.recipient
-        || challenge.reward != asset.reward
         || challenge.difficulty != asset.difficulty
-        || challenge.policy_version != asset.policy_version
         || challenge.expires_at <= now
         || challenge.issued_at > now.saturating_add(30)
     {

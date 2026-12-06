@@ -100,8 +100,33 @@ impl<W: Write> Output<W> {
         if self.json {
             return self.json(&event);
         }
+        if let Event::AssetEvent { asset, data } = event {
+            let (previous_asset, previous_balance, previous_known) = {
+                let mut view = self.view.borrow_mut();
+                (
+                    view.asset.replace(asset),
+                    view.balance.clone(),
+                    view.balance_known,
+                )
+            };
+            let result = self.event(*data);
+            let mut view = self.view.borrow_mut();
+            view.asset = previous_asset;
+            view.balance = previous_balance;
+            view.balance_known = previous_known;
+            return result;
+        }
         let mut view = self.view.borrow_mut();
         match event {
+            Event::AssetEvent { .. } => unreachable!("handled above"),
+            Event::Companion { asset } => {
+                view.line(&format!(
+                    "  Also earning {} with every proof · payout from {} {}",
+                    asset.symbol,
+                    asset.min_payout.format_tokens(asset.decimals)?,
+                    asset.symbol
+                ))?;
+            }
             Event::Configured {
                 asset,
                 recipient,
@@ -205,6 +230,23 @@ impl<W: Write> Output<W> {
                 let amount = view.tokens(summary.earned_this_run)?;
                 view.line(&format!("  Earned       {amount} this run"))?;
                 view.balances()?;
+                if let Some(other) = summary.companion {
+                    view.line(&format!(
+                        "  Also earned  {} {} this run",
+                        other.earned_this_run.format_tokens(other.asset.decimals)?,
+                        other.asset.symbol
+                    ))?;
+                    view.line(&format!(
+                        "  {} credit   {} available · {} reserved · {} paid",
+                        other.asset.symbol,
+                        other
+                            .balance
+                            .available
+                            .format_tokens(other.asset.decimals)?,
+                        other.balance.reserved.format_tokens(other.asset.decimals)?,
+                        other.balance.paid.format_tokens(other.asset.decimals)?
+                    ))?;
+                }
                 view.line("  Continue later with the same session.\n")?;
             }
         }
@@ -467,6 +509,7 @@ mod tests {
         output
             .event(Event::Stopped {
                 summary: MiningSummary {
+                    companion: None,
                     reason: StopReason::Target,
                     earned_this_run: QUARTER,
                     balance,

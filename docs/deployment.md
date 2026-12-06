@@ -1,5 +1,8 @@
 # Service delivery and deployment
 
+For the joint ETH + EQTY revision, use the [joint runtime and migration guide](joint-deployment.md). It documents schema import, existing-session recovery and cutover/rollback gates. The single-asset instructions below describe the legacy deployment.
+
+
 The Linux service is delivered separately from the native client archives, from the same monorepo revision. The workspace version and immutable release tag identify each paired service/client release. Publishing a release and activating production issuance are separate launch gates. The current 0.1.5 pilot is deployed and its live acceptance is recorded in [pilot acceptance](acceptance.md); Launchpad/PPA follow-up is deferred.
 
 ## Exact source and image

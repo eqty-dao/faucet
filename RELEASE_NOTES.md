@@ -1,11 +1,7 @@
-v0.2.1 corrects the agent skill to select the requested asset before checking availability, validate native ETH identity, and interpret native payment confirmation without requiring an ERC20 event. It also makes JSON explicit in the ETH agent examples. Payment logic and approved economics are unchanged.
+# EQTY Faucet 0.3.0
 
-The faucet now supports native Base Sepolia ETH alongside test EQTY. Use `eqty-faucet --asset eth mine --address ADDRESS --amount 0.01` to earn gas, then `eqty-faucet --asset eth status` or `eqty-faucet --asset eth payout --wait 30s`. EQTY remains the default, with existing v1 sessions and proof bytes preserved. ETH has a separate default session directory and API v2 endpoint.
+Every mining proof now earns Base Sepolia ETH and test EQTY together. Start with `eqty-faucet mine --address 0xYOUR_ADDRESS`; Base Sepolia and one CPU thread are defaults. A normal run stops after earning enough new credit for both minimum payouts. Use `--until 0.02 ETH` or `--until 20 EQTY` to choose another goal, or explicit `--continuous` for ongoing mining.
 
-The approved ETH pilot awards 0.00025 ETH per proof and pays automatically from 0.01 ETH, subject to global limits of 0.05 ETH/hour and 0.25 ETH/day. The current API determines availability; credit and pending payouts are not spendable ETH. The FundingVault request for 10 Sepolia ETH/month is submitted and pending approval: https://github.com/ethpandaops/fundingvault/issues/149.
+The Rust library exposes `JointClient`, and the CLI reports both balances and payout progress. The page and agent skill describe one mining action with both rewards. Existing single-asset sessions retain status and payout recovery through `--asset eqty` or `--asset eth`.
 
-Native transfers use a dedicated signer and database. Accounting backs principal, outstanding work, earned credit, fees and the operating floor together. Payments retain their signed intent and nonce across uncertain RPC outcomes and restarts. Reverted payments preserve credit and charge their actual gas; native reconciliation checks value, recipient and canonical finality without requiring ERC20 logs.
-
-The Rust protocol/client APIs use `Option<Address>` for the token contract: `Some(address)` is ERC20 and `None` is native ETH. Native challenges use protocol v2 and a separate proof domain; ERC20 JSON and v1 proof inputs are unchanged. Rust applications can select `FaucetAsset::Eth` and its embedded endpoint explicitly.
-
-The matching CLI, four crates and service image come from v0.2.1. Native archives cover Linux/macOS x64 and ARM64, plus Windows x64; Homebrew and Scoop metadata accompany this release. Check SHA256SUMS and GitHub build attestations. Ubuntu packages are built for noble and resolute, with PPA availability tracked separately in the release guide. The source archive includes vendored dependencies and license notices, and no shell-script installer is required.
+Protocol v3 binds both rewards to one proof and commits both credits and reservations atomically. Separate payout signers and nonce state are preserved. Operators must complete the documented database migration before enabling joint deployment.

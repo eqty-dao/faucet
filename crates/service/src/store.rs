@@ -23,7 +23,9 @@ const MIGRATIONS: &[&str] = &[
 #[derive(Clone)]
 pub struct Service {
     pub(crate) pool: Pool,
-    policy: Arc<Policy>,
+    pub(crate) policy: Arc<Policy>,
+    schema: &'static str,
+    pub(crate) native_reward: Option<NativeReward>,
     key: Arc<[u8; 32]>,
     verifiers: Arc<Semaphore>,
     verifier_limit: usize,
@@ -69,6 +71,16 @@ impl Service {
         key: [u8; 32],
         verifier_limit: usize,
     ) -> Result<Self> {
+        Self::connect_schema(database_url, policy, key, verifier_limit, "public").await
+    }
+
+    pub(crate) async fn connect_schema(
+        database_url: &str,
+        policy: Policy,
+        key: [u8; 32],
+        verifier_limit: usize,
+        schema: &'static str,
+    ) -> Result<Self> {
         policy.validate()?;
         if !(1..=64).contains(&verifier_limit) || key.iter().all(|b| *b == 0) {
             return Err(Error::configuration());
@@ -76,7 +88,10 @@ impl Service {
         let mut pg: tokio_postgres::Config =
             database_url.parse().map_err(|_| Error::configuration())?;
         pg.connect_timeout(Duration::from_secs(5));
-        pg.options("-c search_path=public -c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=10000");
+        if !["public", "eqty", "eth"].contains(&schema) {
+            return Err(Error::configuration());
+        }
+        pg.options(format!("-c search_path={schema} -c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=10000"));
         let manager = Manager::from_config(
             pg,
             NoTls,
@@ -92,6 +107,8 @@ impl Service {
             .map_err(|_| Error::configuration())?;
         let service = Self {
             pool,
+            schema,
+            native_reward: None,
             policy: Arc::new(policy),
             key: Arc::new(key),
             verifiers: Arc::new(Semaphore::new(verifier_limit)),
@@ -120,17 +137,21 @@ impl Service {
         let tx = connection.transaction().await?;
         tx.execute("SELECT pg_advisory_xact_lock(706873501194)", &[])
             .await?;
+        if self.schema != "public" {
+            tx.batch_execute(&format!("CREATE SCHEMA IF NOT EXISTS {}", self.schema))
+                .await?;
+        }
         let existing = tx
             .query_one(
-                "SELECT to_regclass('public.faucet_schema')::text AS schema",
-                &[],
+                "SELECT to_regclass($1)::text AS schema",
+                &[&format!("{}.faucet_schema", self.schema)],
             )
             .await?;
         if existing.get::<_, Option<String>>("schema").is_none()
             && tx
                 .query_one(
-                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='public'",
-                    &[],
+                    "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=$1",
+                    &[&self.schema],
                 )
                 .await?
                 .get::<_, i64>(0)
@@ -556,11 +577,14 @@ impl Service {
         }
         let recipient: Vec<u8> = session.get("recipient");
         let challenge = Challenge {
-            protocol_version: if self.policy.asset.token.is_some() {
+            protocol_version: if self.native_reward.is_some() {
+                3
+            } else if self.policy.asset.token.is_some() {
                 API_VERSION
             } else {
                 2
             },
+            native_reward: self.native_reward.clone(),
             algorithm: ALGORITHM.into(),
             policy_version: self.policy.asset.policy_version,
             session_id: id,

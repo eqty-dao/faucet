@@ -52,30 +52,46 @@ export async function fetchPolicy(fetcher = fetch, native = false) {
   }
 }
 
+export async function fetchOverview(fetcher = fetch) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  try {
+    const read = async (path) => {
+      const response = await fetcher(path, {signal: controller.signal, cache: 'no-store', credentials: 'omit', redirect: 'error'});
+      if (!response.ok) throw new Error('Service unavailable');
+      return response.json();
+    };
+    const [status, assets] = await Promise.all([read('/api/v3/status'), read('/api/v3/assets')]);
+    if (status.protocol_version !== 3 || typeof status.available !== 'boolean' || !Array.isArray(assets) || assets.length !== 2) throw new Error('Joint policy unavailable');
+    const eqty = presentPolicy({...status, protocol_version:1}, assets.filter(a=>a.symbol==='EQTY'));
+    const eth = presentPolicy({...status, protocol_version:2}, assets.filter(a=>a.symbol==='ETH'), true);
+    if (eqty.difficulty !== eth.difficulty) throw new Error('Mismatched joint work policy');
+    return {eqty, eth, available: eqty.available && eth.available};
+  } finally {controller.abort();clearTimeout(timeout);}
+}
+
 if (typeof document !== 'undefined') {
-  const text = (id, value) => { document.getElementById(id).textContent = value; };
+  const text = (id, value) => {
+    const node = document.getElementById(id);
+    if (node.textContent !== value) node.textContent = value;
+  };
   let busy = false;
   async function refresh() {
     if (busy) return;
     busy = true;
-    const selected = document.getElementById("asset-selection").value;
     try {
-      const policy = await fetchPolicy(fetch, selected === "eth");
-      if (selected !== document.getElementById('asset-selection').value) return;
-      text('status', policy.label);
-      document.getElementById('status').dataset.state = policy.available ? 'available' : 'paused';
-      text('status-detail', policy.detail);
-      for (const [id, value] of Object.entries({ reward: policy.reward, difficulty: policy.difficulty, minimum: policy.minimum, maximum: policy.maximum, 'policy-version': policy.version })) text(id, value);
+      const policies = await fetchOverview();
+      for (const asset of ['eqty', 'eth']) {
+        for (const field of ['reward', 'minimum']) text(`${asset}-${field}`, policies[asset][field].replace(' test ', ' '));
+      }
+      text('overview-status', policies.available ? 'Mining available' : 'New work paused');
+      document.getElementById('overview-status').dataset.state = policies.available ? 'available' : 'paused';
     } catch {
-      if (selected !== document.getElementById('asset-selection').value) return;
-      text('status', 'Service unavailable');
-      document.getElementById('status').dataset.state = 'unavailable';
-      text('status-detail', 'We could not load the current service status. Please check again later.');
-      for (const id of ['reward', 'difficulty', 'minimum', 'maximum']) text(id, 'Unavailable');
-      text('policy-version', 'Policy unavailable');
-    } finally { busy = false; if (selected !== document.getElementById("asset-selection").value) refresh(); }
+      text('overview-status', 'Availability unknown');
+      document.getElementById('overview-status').dataset.state = 'unavailable';
+      for (const asset of ['eqty','eth']) for (const field of ['reward','minimum']) text(`${asset}-${field}`, 'Unavailable');
+    } finally { busy = false; }
   }
-  document.getElementById("asset-selection").addEventListener("change", refresh);
   let feedbackTimeout;
   for (const button of document.querySelectorAll('[data-copy]')) {
     button.addEventListener('click', async () => {

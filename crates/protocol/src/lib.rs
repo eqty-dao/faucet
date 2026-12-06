@@ -168,7 +168,17 @@ hex_type!(Hash32, 32);
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct NativeReward {
+    pub asset_id: String,
+    pub policy_version: u32,
+    pub reward: Amount,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Challenge {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_reward: Option<NativeReward>,
     pub protocol_version: u32,
     pub algorithm: String,
     pub policy_version: u32,
@@ -188,11 +198,44 @@ pub struct Challenge {
 }
 
 impl Challenge {
+    pub fn reward_for(&self, token: Option<Address>) -> Option<(Amount, u32)> {
+        if self.token == token {
+            Some((self.reward, self.policy_version))
+        } else if token.is_none() {
+            self.native_reward
+                .as_ref()
+                .map(|r| (r.reward, r.policy_version))
+        } else {
+            None
+        }
+    }
+
     pub fn validate(&self) -> Result<(), ProtocolError> {
-        if self.protocol_version != if self.token.is_some() { API_VERSION } else { 2 }
+        if self.protocol_version
+            != if self.native_reward.is_some() {
+                3
+            } else if self.token.is_some() {
+                API_VERSION
+            } else {
+                2
+            }
             || self.algorithm != ALGORITHM
         {
             return Err(ProtocolError::UnsupportedVersion);
+        }
+        if let Some(native) = &self.native_reward
+            && (self.token.is_none()
+                || self.chain_id != 84532
+                || native.reward.0 == 0
+                || native.policy_version == 0
+                || native.asset_id.is_empty()
+                || native.asset_id.len() > 80
+                || !native
+                    .asset_id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'))
+        {
+            return Err(ProtocolError::InvalidChallenge);
         }
         if !(2..=MAX_DIFFICULTY).contains(&self.difficulty.0)
             || self.nonces_per_seed != NONCES_PER_SEED as u32
@@ -217,7 +260,9 @@ impl Challenge {
     /// The algorithm ID is fixed by protocol v1 rather than encoded as arbitrary text.
     pub fn canonical_bytes(&self) -> Result<Vec<u8>, ProtocolError> {
         self.validate()?;
-        let mut bytes = if self.token.is_some() {
+        let mut bytes = if self.native_reward.is_some() {
+            b"eqty-faucet/pow/v3\0joint\0hashwx-v1\0".to_vec()
+        } else if self.token.is_some() {
             b"eqty-faucet/pow/v1\0hashwx-v1\0".to_vec()
         } else {
             b"eqty-faucet/pow/v2\0native\0hashwx-v1\0".to_vec()
@@ -238,6 +283,12 @@ impl Challenge {
         bytes.extend(self.max_proofs.to_be_bytes());
         bytes.extend(self.issued_at.to_be_bytes());
         bytes.extend(self.expires_at.to_be_bytes());
+        if let Some(native) = &self.native_reward {
+            bytes.extend((native.asset_id.len() as u16).to_be_bytes());
+            bytes.extend(native.asset_id.as_bytes());
+            bytes.extend(native.policy_version.to_be_bytes());
+            bytes.extend(native.reward.0.to_be_bytes());
+        }
         Ok(bytes)
     }
 

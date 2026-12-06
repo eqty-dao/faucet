@@ -58,7 +58,7 @@ impl Api {
         self.base.as_str().trim_end_matches('/')
     }
 
-    async fn request<T: DeserializeOwned>(
+    pub(crate) async fn request<T: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,

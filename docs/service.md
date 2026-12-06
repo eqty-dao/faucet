@@ -1,5 +1,8 @@
 # Persistent service
 
+For the joint ETH + EQTY revision, use the [joint runtime and migration guide](joint-deployment.md). It documents schema import, existing-session recovery and cutover/rollback gates. The single-asset instructions below describe the legacy deployment.
+
+
 The Rust service implements the v1 asset, status, session, challenge, proof, balance and recoverable ERC-20 payout API using PostgreSQL. It starts with issuance paused and no verified inventory. The RPC worker verifies backing and reconciles persisted transactions. [Payout operations](payouts.md) describes signer setup, funding, limits and recovery. Public deployment and a recorded transfer of the intended Base Sepolia EQTY remain launch gates. Local EVM tests do not satisfy that live gate.
 
 ## Configuration and startup
