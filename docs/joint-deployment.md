@@ -6,7 +6,7 @@ Release 0.3.0 is deployed after the approved page review, verified import, rever
 
 Use one service with `deploy/compose.yaml` plus `deploy/compose-joint.yaml`, backed by one PostgreSQL database. The schemas `eqty` and `eth` retain their existing migrations, sessions, challenges, balances, payout jobs, raw signed transactions and nonce state. Public coordination tables and triggers make session creation, capacity reservation and proof credit atomic. Each payout worker uses its schema and original dedicated signer.
 
-Keep the original EQTY policy/challenge key and signer settings. In the private runtime environment add `FAUCET_JOINT_NATIVE_CHALLENGE_KEY` with the existing ETH challenge key. The override mounts `native-policy.json`, `native-payout-policy.json` and `secrets/native-signer.key`. The RPC must support Base Sepolia. Issuance remains paused until both workers have refreshed finalized inventory and the migration checks pass. EQTY metrics remain `/metrics`; native metrics are `/eth/metrics` on the private metrics listener.
+Keep the original EQTY policy/challenge key and signer settings. In the private runtime environment add `FAUCET_JOINT_NATIVE_CHALLENGE_KEY` with the existing ETH challenge key. The override mounts `native-policy.json`, `native-payout-policy.json` and `secrets/native-signer.key`. The RPC must support Base Sepolia. Keep the operator-owned `joint.enabled` marker in the primary deployment directory: tagged CI then loads `compose-joint.yaml` and skips the retired native writer. Issuance remains paused until both workers have refreshed finalized inventory and the migration checks pass. EQTY metrics remain `/metrics`; native metrics are `/eth/metrics` on the private metrics listener.
 
 ## Import into an isolated database
 
