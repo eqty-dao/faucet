@@ -60,3 +60,15 @@ The client recovered the same session and an already accepted uncertain proof af
 A production pg_dump restored into an isolated temporary database preserved one settlement, one nonce, confirmed credit and zero remaining principal/gas liabilities. The original signer, challenge key and policy passed restored identity checks through an operator-only command; no recovery worker was started. Both encrypted new-signer and full new-configuration archives were decrypted in memory and matched the originals after the operator unlocked GPG.
 
 Faucet PR #22, channel PR #23 and infra PR #4 are merged. Release v0.2.0 and its four crates are published; public Homebrew and Scoop installation/upgrade checks passed. Native public activation is held for the v0.2.1 correction to the embedded agent guidance. Payment logic and approved economics are unchanged by that correction. FundingVault application #149 requests 10 Sepolia ETH/month and remains pending; no grant receipt is claimed.
+
+
+## Joint reward release 0.3.0, 6 December 2026
+
+Source `f8a1d12a5bf29f48ef2320389e5783a84de2d0e5` is deployed with protocol v3. A real foreground run accepted exactly 40 proofs through one solver, earning 0.01 Base Sepolia ETH and 10 test EQTY in the same session. Both automatic payouts reached canonical finalized success and settled as paid, with no pending payouts:
+
+- Native ETH: [0x946fc9b518ceddf69c7437549bd9447ee0b56b41cd8dfa78479c1eec192391b3](https://sepolia.basescan.org/tx/0x946fc9b518ceddf69c7437549bd9447ee0b56b41cd8dfa78479c1eec192391b3), signer nonce 1, native value 0.01 ETH, empty input.
+- EQTY: [0x26f3590f511edfbce1a1b5666b82384caf9297424bc616ee6bae901152926217](https://sepolia.basescan.org/tx/0x26f3590f511edfbce1a1b5666b82384caf9297424bc616ee6bae901152926217), signer nonce 6, expected token contract and Transfer of 10 EQTY.
+
+Independent public RPC checks verified chain 84532, both senders, the owned recipient, amounts, canonical block hashes and finalized coverage. The service retained separate signer/nonce state. Before cutover, both legacy ledgers were imported with every table fingerprint and sequence state matched; reverse export was rehearsed. After the real payouts, all three schemas were dumped and restored into another isolated database, matching every table/sequence, including raw transactions and nonce allocations. The production process restarted and retained paid balances; encrypted backup recovery matched its source SHA256. Hub health remained OK.
+
+The approved page was inspected on desktop and mobile before deployment. Public HTTPS serves the approved copy, both policies and protocol-v3 build/status. All native release builds, actual package tests, OIDC crate publication and real Homebrew/Scoop public installations/upgrades passed. Ubuntu Launchpad publication and signed APT acceptance are recorded separately in the release guide.
