@@ -39,6 +39,6 @@ eqty-faucet mine --address 0xYOUR_ADDRESS --until 20 EQTY
 eqty-faucet mine --address 0xYOUR_ADDRESS --until 0.02 ETH
 ```
 
-The default stops at enough new credit for both minimum payouts (currently 0.01 ETH plus 10 EQTY). Every proof earns both rewards regardless of the goal unit. `--duration` bounds CPU work; only `--continuous` removes preset bounds. Read the [client guide](docs/client.md) and [joint deployment migration](docs/joint-deployment.md). Joint mining is a local revision pending operator preview approval and release; published 0.2.x binaries use the legacy single-asset protocol.
+The default stops at enough new credit for both minimum payouts (currently 0.01 ETH plus 10 EQTY). Every proof earns both rewards regardless of the goal unit. `--duration` bounds CPU work; only `--continuous` removes preset bounds. Read the [client guide](docs/client.md) and [joint deployment migration](docs/joint-deployment.md). Joint mining is released in 0.3.0. Published 0.2.x binaries use the legacy single-asset protocol; upgrade for joint mining.
 
 The [FundingVault request](https://github.com/ethpandaops/fundingvault/issues/149) requests recurring Ethereum Sepolia ETH, which must be bridged to Base Sepolia. Requested funding is not confirmed funding.
