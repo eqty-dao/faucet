@@ -73,3 +73,19 @@ for name in ['Asset','Challenge']:
     native['components']['schemas'][name]['properties']['token'] = {'type':'null','description':'Native ETH, not an ERC20 contract.'}
 native['components']['schemas']['Challenge']['properties']['protocol_version']['const'] = 2
 (ROOT/'docs/openapi-native.json').write_text(json.dumps(native,indent=2)+'\n')
+
+# Joint mining keeps native status/payout responses and binds both rewards in v3 work.
+joint = copy.deepcopy(spec)
+joint['info']['version'] = '3.0.0'
+joint['info']['description'] = 'One verified proof credits Base Sepolia ETH and test EQTY in one database transaction. Sessions/status/proof responses report ETH; read the paired EQTY balance and payouts at /api/v1/sessions/{session_id} with the same bearer token. Existing legacy sessions retain status/payout access; new legacy mining is disabled.'
+joint['servers'] = [{'url':'https://faucet.eqty.me/api/v3'}]
+schemas = joint['components']['schemas']
+schemas['Asset']['properties']['token'] = nullable(ref('Address'))
+schemas['Challenge']['properties']['protocol_version']['const'] = 3
+schemas['NativeReward'] = {'type':'object','additionalProperties':False,'required':['asset_id','policy_version','reward'],'properties':{'asset_id':{'type':'string','pattern':'^[A-Za-z0-9_-]{1,80}$'},'policy_version':{'type':'integer','minimum':1,'maximum':4294967295},'reward':ref('Amount')}}
+schemas['Challenge']['properties']['native_reward'] = ref('NativeReward')
+schemas['Challenge']['required'].append('native_reward')
+schemas['Challenge']['description'] = 'The primary reward/token/policy identify EQTY; native_reward binds the ETH reward in the same proof preimage. Session responses identify ETH.'
+joint['paths']['/assets']['get']['summary'] = 'ETH and EQTY policies; joint availability requires both budgets and treasuries.'
+joint['paths']['/sessions/{session_id}/proofs']['post']['summary'] = 'Credit both ledgers atomically, return ETH credit/balance. Retry is idempotent for both assets.'
+(ROOT/'docs/openapi-joint.json').write_text(json.dumps(joint,indent=2)+'\n')

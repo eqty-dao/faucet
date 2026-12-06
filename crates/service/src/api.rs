@@ -20,13 +20,21 @@ use uuid::Uuid;
 #[derive(Clone)]
 struct StateData {
     service: Service,
+    joint: Option<crate::joint::JointService>,
     requests: Arc<Semaphore>,
     sources: Arc<Mutex<HashMap<IpAddr, (Instant, u32)>>>,
 }
 
 pub fn router(service: Service) -> Router {
+    build_router(service, None)
+}
+pub fn joint_router(joint: crate::joint::JointService) -> Router {
+    build_router(joint.eqty.clone(), Some(joint))
+}
+fn build_router(service: Service, joint: Option<crate::joint::JointService>) -> Router {
     let state = StateData {
         service,
+        joint,
         requests: Arc::new(Semaphore::new(128)),
         sources: Arc::default(),
     };
@@ -43,7 +51,9 @@ async fn admit(
     next: Next,
 ) -> Response {
     if request.uri().path()
-        == if state.service.policy().asset.token.is_some() {
+        == if state.joint.is_some() {
+            "/api/v3/health/live"
+        } else if state.service.policy().asset.token.is_some() {
             "/api/v1/health/live"
         } else {
             "/api/v2/health/live"
@@ -122,7 +132,12 @@ async fn handle(
     headers: HeaderMap,
     body: std::result::Result<Bytes, BytesRejection>,
 ) -> Response {
-    match dispatch(&state.service, method, uri, headers, body).await {
+    let result = if let Some(joint) = state.joint {
+        joint_dispatch(&joint, method, uri, headers, body).await
+    } else {
+        dispatch(&state.service, method, uri, headers, body).await
+    };
+    match result {
         Ok(response) => response,
         Err(error) => error.into_response(),
     }
@@ -237,6 +252,111 @@ async fn dispatch(
             .parse::<Uuid>()
             .map_err(|_| Error::new(ErrorCode::InvalidRequest))?;
         return Ok(json(service.payout(id, credential, payout).await?));
+    }
+    Err(Error::new(ErrorCode::InvalidRequest))
+}
+
+async fn joint_dispatch(
+    joint: &crate::joint::JointService,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    body: std::result::Result<Bytes, BytesRejection>,
+) -> Result<Response> {
+    let path = uri.path();
+    if path.starts_with("/api/v1/") || path.starts_with("/api/v2/") {
+        if method == Method::POST
+            && (path.ends_with("/challenges")
+                || path.ends_with("/proofs")
+                || path.ends_with("/sessions"))
+        {
+            return Err(Error::new(ErrorCode::UnsupportedVersion));
+        }
+        return dispatch(
+            if path.starts_with("/api/v1/") {
+                &joint.eqty
+            } else {
+                &joint.eth
+            },
+            method,
+            uri,
+            headers,
+            body,
+        )
+        .await;
+    }
+    let Some(path) = path.strip_prefix("/api/v3/") else {
+        return Err(Error::new(ErrorCode::UnsupportedVersion));
+    };
+    match (method.clone(), path) {
+        (Method::GET, "health/live") => {
+            return Ok(json(Health {
+                status: "live".into(),
+            }));
+        }
+        (Method::GET, "health/ready") => {
+            joint.eqty.ready().await?;
+            joint.eth.ready().await?;
+            return Ok(json(Health {
+                status: "ready".into(),
+            }));
+        }
+        (Method::GET, "build") => {
+            return Ok(json(
+                serde_json::json!({"version":env!("CARGO_PKG_VERSION"),"source_revision":option_env!("FAUCET_BUILD_REVISION").unwrap_or("unreleased"),"protocol_version":3}),
+            ));
+        }
+        (Method::GET, "assets") => return Ok(json(joint.assets().await?)),
+        (Method::GET, "status") => {
+            let available = joint.assets().await?[0].available;
+            return Ok(json(ServiceStatus {
+                protocol_version: 3,
+                available,
+                message: if available {
+                    "ETH and EQTY rewards available"
+                } else {
+                    "joint mining paused; existing credit is preserved"
+                }
+                .into(),
+            }));
+        }
+        _ => {}
+    }
+    let bytes = body.map_err(|_| Error::new(ErrorCode::InvalidRequest))?;
+    if method == Method::POST && path == "sessions" {
+        return Ok((
+            StatusCode::CREATED,
+            axum::Json(joint.create_session(parse(&bytes)?).await?),
+        )
+            .into_response());
+    }
+    let parts: Vec<_> = path.split('/').collect();
+    if parts.len() < 2 || parts[0] != "sessions" {
+        return Err(Error::new(ErrorCode::InvalidRequest));
+    }
+    let id = parts[1]
+        .parse()
+        .map_err(|_| Error::new(ErrorCode::InvalidRequest))?;
+    let credential = token(&headers)?;
+    if method == Method::GET && parts.len() == 2 {
+        return Ok(json(joint.session(id, credential).await?));
+    }
+    if method == Method::POST && parts.len() == 3 && parts[2] == "challenges" {
+        return Ok((
+            StatusCode::CREATED,
+            axum::Json(joint.challenge(id, credential).await?),
+        )
+            .into_response());
+    }
+    if method == Method::POST && parts.len() == 3 && parts[2] == "proofs" {
+        return Ok(json(joint.submit(id, credential, parse(&bytes)?).await?));
+    }
+    if parts.get(2) == Some(&"payouts") {
+        joint.authenticate(id, credential).await?;
+        let translated: Uri = format!("/api/v2/{path}")
+            .parse()
+            .map_err(|_| Error::new(ErrorCode::InvalidRequest))?;
+        return dispatch(&joint.eth, method, translated, headers, Ok(bytes)).await;
     }
     Err(Error::new(ErrorCode::InvalidRequest))
 }

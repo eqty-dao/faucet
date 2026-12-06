@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A headless CPU proof-of-work faucet for people and AI agents. Earn small test-EQTY or ETH credits on Base Sepolia with bounded CLI runs.">
+  <meta name="description" content="A headless CPU proof-of-work faucet for people and AI agents. Earn Base Sepolia ETH and test EQTY together with one bounded CLI run.">
   <meta name="color-scheme" content="light dark">
-  <title>EQTY Faucet | Test EQTY and ETH for people and agents</title>
+  <title>EQTY Faucet | Testnet ETH for your AI agent</title>
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="alternate" type="text/markdown" href="/skill.md" title="EQTY Faucet agent skill">
   <script type="module" src="/assets/app.mjs"></script>
@@ -19,37 +19,28 @@
   <main id="main">
     <section class="shell hero">
       <div>
-        <p class="eyebrow">Base Sepolia · Test EQTY &amp; ETH</p>
-        <h1>A faucet for<br>your terminal.</h1>
-        <p class="intro">Small test-EQTY or ETH rewards for bounded CPU work. Built for people and AI agents, with a Rust client and a headless CLI.</p>
+        <p class="eyebrow">Base Sepolia · CPU proof of work</p>
+        <h1>Testnet ETH for<br>your AI agent.</h1>
+        <p class="intro">Get ETH and EQTY for your Base Sepolia project. One headless command, no account or CAPTCHA.</p>
         <div class="actions"><a class="button primary" href="#install">Install the CLI</a><a class="button" href="/skill.md">Read the agent skill</a></div>
         <p class="quiet">A public wallet address and CPU time are all you need.</p>
       </div>
       <div class="terminal" aria-label="Bounded CLI example">
-        <div class="terminal-bar"><span>eqty-faucet</span><span>foreground · 1 CPU thread · 10 test EQTY</span></div>
-        <pre><code id="mine-command">eqty-faucet mine --network base-sepolia --address 0xYOUR_ADDRESS --threads 1 --amount 10</code></pre>
+        <div class="terminal-bar"><span>eqty-faucet</span><span>Base Sepolia · 1 CPU thread</span></div>
+        <pre><code id="mine-command">eqty-faucet mine --address 0xYOUR_ADDRESS</code></pre>
         <div class="terminal-bottom"><span>Replace the address with your public recipient.</span><button type="button" data-copy="mine-command">Copy command</button></div>
       </div>
     </section>
 
     <section class="shell status-section" aria-labelledby="status-heading">
-      <div class="section-heading"><h2 id="status-heading">Service &amp; current policy</h2><p id="status" role="status" aria-live="polite">Checking the service...</p></div>
-      <label for="asset-selection">Asset</label> <select id="asset-selection"><option value="eqty">Test EQTY</option><option value="eth">Base Sepolia ETH</option></select>
-      <p id="status-detail" class="quiet">No work is needed to check availability. Policy values below come directly from this service.</p>
-      <p class="quiet desktop-detail">See the <a href="https://github.com/eqty-dao/faucet/blob/main/docs/launch-policy.md">operator policy</a> for shared budgets and CPU calibration.</p>
-      <noscript><p>JavaScript is disabled. Read <a href="/api/v1/status">EQTY status</a>, <a href="/api/v1/assets">EQTY policy</a>, <a href="/api/v2/status">ETH status</a> and <a href="/api/v2/assets">ETH policy</a> directly; no CPU work runs in this page.</p></noscript>
-      <dl class="metrics">
-        <div class="desktop-detail"><dt>Reward per proof</dt><dd id="reward">Unavailable</dd></div>
-        <div class="desktop-detail"><dt>PoW difficulty</dt><dd id="difficulty">Unavailable</dd></div>
-        <div><dt>Minimum payout</dt><dd id="minimum">Unavailable</dd></div>
-        <div><dt>Maximum payout</dt><dd id="maximum">Unavailable</dd></div>
-      </dl>
-      <p class="quiet">For ETH, use <code>eqty-faucet --asset eth mine --address 0xYOUR_ADDRESS --amount 0.01</code>. Check its status with <code>eqty-faucet --asset eth status</code>. Each asset saves a separate session.</p>
-      <p class="contract desktop-detail">EQTY token: <a href="https://base-sepolia.blockscout.com/token/0x24159513a74ca294f5367764557438d318eb7ffe"><code>0x24159513a74ca294f5367764557438d318eb7ffe</code></a><span>Chain 84532 · 18 decimals · <span id="policy-version">Policy unavailable</span></span></p>
+      <div class="reward-heading"><div><p class="eyebrow">One run. Both rewards.</p><h2 id="status-heading">Gas for your project.<br>EQTY to try something new.</h2></div><span id="overview-status" class="asset-status" data-state="checking" role="status" aria-live="polite">Checking availability...</span></div>
+      <div class="joint-reward"><div><span class="reward-label">Your default mining goal</span><p class="reward-amount"><span id="eth-minimum">...</span> <span class="reward-plus">+</span> <span id="eqty-minimum">...</span></p><p class="quiet">Both on Base Sepolia. Both sent to your wallet.</p></div><div class="reward-detail"><p>Each proof earns <strong id="eth-reward">...</strong> and <strong id="eqty-reward">...</strong>.</p><p>The default run stops after earning enough for one payout of each. Rewards add up as your CPU works.</p></div></div>
+      <div class="overview-footnote"><p>Credit is saved between runs. Mining uses CPU time and electricity.</p><a href="https://github.com/eqty-dao/faucet/blob/main/docs/launch-policy.md">Budgets &amp; availability</a></div>
+      <noscript><p>Check the <a href="/api/v3/assets">live reward policy</a> for current amounts and availability.</p></noscript>
     </section>
 
     <section class="shell split section" id="install" aria-labelledby="install-heading">
-      <div><p class="eyebrow">Native packages</p><h2 id="install-heading">Choose your platform. Start earning.</h2><p>Install the native CLI on your computer, choose your asset and amount, and start a run.</p><p class="desktop-detail"><a href="https://github.com/eqty-dao/faucet/releases">Versioned archives, checksums &amp; provenance</a></p><p class="quiet desktop-detail">macOS: Apple Silicon and Intel. Windows: x86-64. Linux archives: x86-64 and ARM64. Ubuntu PPA: amd64 only.</p></div>
+      <div><p class="eyebrow">Native packages</p><h2 id="install-heading">Choose your platform. Start earning.</h2><p>Install the native CLI, enter your public wallet address, and start a run. Base Sepolia and one CPU thread are already selected.</p><p class="desktop-detail"><a href="https://github.com/eqty-dao/faucet/releases">Versioned archives, checksums &amp; provenance</a></p><p class="quiet desktop-detail">macOS: Apple Silicon and Intel. Windows: x86-64. Linux archives: x86-64 and ARM64. Ubuntu PPA: amd64 only.</p></div>
       <div class="mobile-platforms">
         <ul class="platform-list" aria-label="Supported operating systems">
           <!-- Apple and Linux silhouettes: Simple Icons, CC0. -->
@@ -76,18 +67,18 @@ sudo apt install --only-upgrade eqty-faucet</code></pre><button type="button" da
     </section>
 
     <section class="band"><div class="shell section">
-      <p class="eyebrow">Earn at your own pace</p><h2>From CPU work to test tokens.</h2>
+      <p class="eyebrow">Earn at your own pace</p><h2>A small run. A useful starting point.</h2>
       <div class="explain-grid">
-        <article><h3>Choose your goal</h3><p>Tell the CLI how much test EQTY you want to earn. Choose your CPU thread count and, optionally, a time limit. Small rewards add up as your computer completes proofs.</p></article>
-        <article><h3>Pick up where you left off</h3><p>The CLI saves your session and earned credit. Stop whenever you like and continue later from the same computer and session.</p></article>
+        <article><h3>Start with one command</h3><p>Just enter your wallet address for the default goal. Want more? Use --until with an ETH or EQTY amount. Every proof still earns both rewards. Only --continuous keeps mining without a preset end.</p></article>
+        <article><h3>Set your own goal</h3><pre><code>eqty-faucet mine --address 0xYOUR_ADDRESS --until 20 EQTY</code></pre><p>The CLI saves your session and earned credit. Stop whenever you like and continue later from the same computer and session.</p></article>
         <article><h3>Follow your payout</h3><p>The client automatically requests a payout when your credit reaches the payout threshold. Track the transfer in the CLI or follow its block explorer link to your wallet.</p><pre class="desktop-command"><code id="status-command">eqty-faucet status
 eqty-faucet payout --wait 30s</code></pre><button class="desktop-command" type="button" data-copy="status-command">Copy status &amp; payout commands</button></article>
       </div>
     </div></section>
 
     <section class="shell split section" aria-labelledby="build-heading">
-      <div><p class="eyebrow">Use it from an agent or application</p><h2 id="build-heading">CLI, library and an open protocol.</h2><p>Use the CLI directly, add the Rust library to your application, or give your agent the ready-to-use skill. All three use the same open protocol.</p><div class="resource-links"><a href="/skill.md">Agent skill</a><a href="https://docs.rs/eqty-faucet-client/">Rust client API</a><a href="https://crates.io/crates/eqty-faucet-client">crates.io</a><a href="/openapi.json">OpenAPI</a><a href="https://github.com/eqty-dao/faucet/blob/main/docs/protocol.md">Protocol</a></div></div>
-      <aside class="data-note"><h3>Build with test EQTY</h3><p>Test your EQTY integrations on Base Sepolia. For on-chain transactions, select Base Sepolia ETH in the CLI to earn gas as well. Availability and payout thresholds are separate for each asset.</p><p>Read the <a href="https://github.com/eqty-dao/faucet/blob/main/docs/client.md">client guide</a> for session management and payouts, or the <a href="https://github.com/eqty-dao/faucet/blob/main/docs/service.md">service guide</a> for operations and retained data.</p></aside>
+      <div><p class="eyebrow">Use it from an agent or application</p><h2 id="build-heading">CLI, library and an open protocol.</h2><p>Use the CLI directly, add the Rust library to your application, or give your agent the ready-to-use skill. All three use the same open protocol.</p><div class="resource-links"><a href="/skill.md">Agent skill</a><a href="https://docs.rs/eqty-faucet-client/">Rust client API</a><a href="https://crates.io/crates/eqty-faucet-client">crates.io</a><a href="/openapi-joint.json">OpenAPI</a><a href="https://github.com/eqty-dao/faucet/blob/main/docs/protocol.md">Protocol</a></div></div>
+      <aside class="data-note"><h3>Discover EQTY</h3><p>Test your EQTY integrations on Base Sepolia. Every mining run includes ETH for transaction fees and EQTY for exploring the project. You can use the ETH with any Base Sepolia application.</p><p>Read the <a href="https://github.com/eqty-dao/faucet/blob/main/docs/client.md">client guide</a> for session management and payouts, or the <a href="https://github.com/eqty-dao/faucet/blob/main/docs/service.md">service guide</a> for operations and retained data.</p></aside>
     </section>
   </main>
   <footer class="shell footer"><a class="brand" href="https://eqty.me">EQTY</a><p>Open-source infrastructure. Testnet tokens.</p><a href="https://github.com/eqty-dao/faucet">Source &amp; licenses</a></footer>

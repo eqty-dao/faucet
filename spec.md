@@ -5,6 +5,14 @@ Repository: https://github.com/eqty-dao/faucet
 Public entry point: https://faucet.eqty.me
 Status: implemented, released and deployed as 0.1.5. The operator deferred the remaining Launchpad/PPA follow-up on 2026-12-01. See [pilot acceptance](docs/acceptance.md) and the [release guide](docs/releases.md).
 
+## Joint reward revision, 6 December 2026
+
+The current revision extends the original v1 scope below: each mining proof earns native Base Sepolia ETH and test EQTY atomically. The default CLI is `eqty-faucet mine --address 0xYOUR_ADDRESS`, with Base Sepolia and one thread. Without explicit bounds, stop after newly earned credit meets both minimum payouts (currently 0.01 ETH plus 10 EQTY). `--until AMOUNT ETH|EQTY` sets a new-credit goal while still earning both; `--duration` stops at its deadline; only explicit `--continuous` allows unbounded foreground work. Goals exclude prior credit.
+
+One CPU solver and one protocol-v3 submission earn both assets. Both capacity reservations and credits commit together. Separate payout signers and nonce state remain isolated; preserve old sessions, credit, uncertain payments and keys during migration. The old v1/v2 routes retain read/payout recovery and reject new single-asset mining. See [joint protocol](docs/protocol.md#joint-protocol-v3) and [migration](docs/joint-deployment.md).
+
+The page leads with ETH for agent projects, includes EQTY in one reward result, and offers one mining command. No asset selector or separate mining actions. Show a local desktop/mobile preview for user review before any push or deployment of this revision.
+
 ## 1. Purpose and product boundaries
 
 Promote EQTY by providing an agent-friendly, fully headless faucet. Users run a CLI that performs CPU-oriented proof-of-work locally and gradually earns very small amounts of test tokens. Obtaining tokens requires no browser, captcha, social login, existing cryptocurrency, or private key for the recipient wallet.

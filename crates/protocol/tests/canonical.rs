@@ -50,3 +50,46 @@ fn canonical_encoding_matches_independent_python_vector_and_binds_every_field() 
         }
     }
 }
+
+#[test]
+fn joint_preimage_binds_both_rewards_and_keeps_legacy_encoding_unchanged() {
+    use eqty_faucet_protocol::{Amount, NativeReward};
+    let vector: Value = serde_json::from_str(include_str!("../vectors/pow-v1.json")).unwrap();
+    let legacy: Challenge = serde_json::from_value(vector["challenge"].clone()).unwrap();
+    assert!(
+        serde_json::to_value(&legacy)
+            .unwrap()
+            .get("native_reward")
+            .is_none()
+    );
+    let mut joint = legacy.clone();
+    joint.protocol_version = 3;
+    joint.chain_id = 84532;
+    joint.native_reward = Some(NativeReward {
+        asset_id: "eth-base-sepolia".into(),
+        policy_version: 1,
+        reward: Amount(3),
+    });
+    let bytes = joint.canonical_bytes().unwrap();
+    assert!(bytes.starts_with(b"eqty-faucet/pow/v3\0joint\0hashwx-v1\0"));
+    let digest = joint.digest().unwrap();
+    for field in ["asset_id", "policy_version", "reward"] {
+        let mut changed = serde_json::to_value(&joint).unwrap();
+        changed["native_reward"][field] = match field {
+            "asset_id" => "other-eth".into(),
+            "policy_version" => 2.into(),
+            _ => "4".into(),
+        };
+        let changed: Challenge = serde_json::from_value(changed).unwrap();
+        assert_ne!(changed.digest().unwrap(), digest);
+    }
+    let mut changed = joint.clone();
+    changed.reward.0 += 1;
+    assert_ne!(changed.digest().unwrap(), digest);
+    changed = joint.clone();
+    changed.native_reward = None;
+    assert!(changed.validate().is_err());
+    changed = joint;
+    changed.protocol_version = 1;
+    assert!(changed.validate().is_err());
+}

@@ -1,6 +1,7 @@
 //! Reusable, bounded headless faucet flow. The public service need not exist for local tests.
 
 mod api;
+pub mod joint;
 mod mining;
 mod state;
 
@@ -11,7 +12,8 @@ pub mod test_support;
 mod tests;
 
 pub use api::Api;
-pub use mining::{Event, FaucetClient, MiningOptions, MiningSummary, StopReason};
+pub use joint::{Goal, JointClient, JointOptions};
+pub use mining::{CompanionSummary, Event, FaucetClient, MiningOptions, MiningSummary, StopReason};
 pub use state::{PendingPayout, SavedState, StateStore};
 pub use tokio_util::sync::CancellationToken;
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatTokens, presentPolicy, fetchPolicy } from './app.mjs';
+import { formatTokens, presentPolicy, fetchPolicy, fetchOverview } from './app.mjs';
 
 const asset = () => ({ network: 'base-sepolia', chain_id: 84532, token: '0x24159513a74ca294f5367764557438d318eb7ffe', symbol: 'EQTY', decimals: 18, policy_version: 2, reward: '7', difficulty: '9007199254740993', min_payout: '10000000000000000', max_payout: '1000000000000000000', available: true });
 const status = () => ({ protocol_version: 1, available: true });
@@ -54,4 +54,20 @@ test('native policy uses v2 and null contract and keeps ETH units', async () => 
   }, true);
   assert.equal(policy.minimum, '0.01 test ETH');
   assert.deepEqual(paths,['/api/v2/status','/api/v2/assets']);
+});
+
+
+const native = () => ({...asset(),token:null,symbol:'ETH',reward:'250000000000000'});
+const jointFetch = (assets, available=true) => async(path)=>({ok:true,json:async()=>path.endsWith('/assets')?assets:{protocol_version:3,available}});
+test('one joint overview validates both rewards and shared availability',async()=>{
+  const result=await fetchOverview(jointFetch([asset(),native()]));
+  assert.equal(result.available,true);
+  assert.equal(result.eth.reward,'0.00025 test ETH');
+  assert.equal((await fetchOverview(jointFetch([{...asset(),available:false},native()]))).available,false);
+  assert.equal((await fetchOverview(jointFetch([asset(),native()],false))).available,false);
+});
+test('incomplete or inconsistent policy and outages fail closed',async()=>{
+  await assert.rejects(fetchOverview(jointFetch([asset()])));
+  await assert.rejects(fetchOverview(jointFetch([asset(),{...native(),difficulty:'1'}])));
+  await assert.rejects(fetchOverview(async()=>{throw new Error('offline')}));
 });

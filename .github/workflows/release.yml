@@ -215,7 +215,8 @@ jobs:
       - name: Prepare unsigned CI source package
         env:
           SERIES: ${{ matrix.series }}
-        run: python3 scripts/debian-source.py prepare --source inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --output debian-build --series "$SERIES" --maintainer 'EQTY CI <ci@example.invalid>'
+          DEBIAN_MAINTAINER: ${{ startsWith(github.ref, 'refs/tags/') && 'Arnold Daniels <arnold@jasny.net>' || 'EQTY CI <ci@example.invalid>' }}
+        run: python3 scripts/debian-source.py prepare --source inputs/eqty-faucet-${{ needs.source.outputs.version }}-source.tar.gz --output debian-build --series "$SERIES" --maintainer "$DEBIAN_MAINTAINER"
       - name: Build source and binary packages offline
         run: |
           cd debian-build/eqty-faucet-*

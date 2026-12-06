@@ -26,6 +26,7 @@ pub struct Faults {
     pub tamper_challenge: bool,
 }
 
+#[derive(Clone)]
 struct Session {
     token: String,
     recipient: Address,
@@ -36,7 +37,9 @@ struct Session {
     payout_keys: HashMap<Uuid, (Uuid, Amount)>,
 }
 
+#[derive(Clone)]
 struct TestState {
+    companion: Option<Box<TestState>>,
     asset: Asset,
     sessions: HashMap<Uuid, Session>,
     faults: Faults,
@@ -58,6 +61,22 @@ impl TestService {
         Self::start_asset(auto_payout, faults, false).await
     }
 
+    pub async fn start_joint(auto_payout: bool, faults: Faults) -> Self {
+        let mut service = Self::start_asset(auto_payout, faults, true).await;
+        {
+            let mut state = service.state.lock().unwrap();
+            state.asset.id = "eth-base-sepolia".into();
+            let mut companion = state.clone();
+            companion.asset.id = "eqty-base-sepolia".into();
+            companion.asset.token = Some(Address([4; 20]));
+            companion.asset.symbol = "EQTY".into();
+            companion.asset.decimals = 6;
+            state.companion = Some(Box::new(companion));
+        }
+        service.endpoint = service.endpoint.replace("/api/v2", "/api/v3");
+        service
+    }
+
     pub async fn start_asset(auto_payout: bool, faults: Faults, native: bool) -> Self {
         let asset = Asset {
             id: "eqty-base-sepolia".into(),
@@ -77,6 +96,7 @@ impl TestService {
         };
         let state = Arc::new(Mutex::new(TestState {
             asset,
+            companion: None,
             sessions: HashMap::new(),
             faults,
             accepted_proofs: 0,
@@ -167,6 +187,57 @@ async fn handle(
     bytes: Bytes,
 ) -> Response {
     let mut state = shared.lock().unwrap();
+    if uri.path().starts_with("/api/v1/") && state.companion.is_some() {
+        return dispatch(
+            state.companion.as_mut().unwrap(),
+            method,
+            uri,
+            headers,
+            bytes,
+        );
+    }
+    let before: HashMap<_, _> = state
+        .sessions
+        .iter()
+        .map(|(id, s)| (*id, s.balance.earned))
+        .collect();
+    let uri = if state.companion.is_some() {
+        uri.to_string()
+            .replace("/api/v3/", "/api/v2/")
+            .parse()
+            .unwrap()
+    } else {
+        uri
+    };
+    let response = dispatch(&mut state, method, uri, headers, bytes);
+    // Mirror committed credits even when the response is deliberately lost.
+    let sessions = state.sessions.clone();
+    if let Some(companion) = state.companion.as_mut() {
+        for (id, session) in sessions {
+            let delta = session.balance.earned.0 - before.get(&id).copied().unwrap_or_default().0;
+            let target = companion.sessions.entry(id).or_insert_with(|| Session {
+                token: session.token,
+                recipient: session.recipient,
+                balance: Balance::default(),
+                challenges: HashMap::new(),
+                proofs: HashMap::new(),
+                payouts: HashMap::new(),
+                payout_keys: HashMap::new(),
+            });
+            target.balance.earned.0 += delta;
+            target.balance.available.0 += delta;
+        }
+    }
+    response
+}
+
+fn dispatch(
+    state: &mut TestState,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
+    bytes: Bytes,
+) -> Response {
     let prefix = if state.asset.token.is_none() {
         "/api/v2/"
     } else {
@@ -174,7 +245,13 @@ async fn handle(
     };
     let path = uri.path().strip_prefix(prefix).unwrap_or("");
     if path == "assets" && method == Method::GET {
-        return json(StatusCode::OK, vec![state.asset.clone()]);
+        return json(StatusCode::OK, {
+            let mut assets = vec![state.asset.clone()];
+            if let Some(other) = &state.companion {
+                assets.push(other.asset.clone());
+            }
+            assets
+        });
     }
     if path == "sessions" && method == Method::POST {
         let Ok(request) = serde_json::from_slice::<SessionRequest>(&bytes) else {
@@ -259,18 +336,28 @@ async fn handle(
             .as_secs();
         let session = state.sessions.get_mut(&id).unwrap();
         let challenge = Challenge {
-            protocol_version: if asset.token.is_none() {
+            protocol_version: if state.companion.is_some() {
+                3
+            } else if asset.token.is_none() {
                 2
             } else {
                 API_VERSION
             },
+            native_reward: state.companion.as_ref().map(|_| NativeReward {
+                asset_id: asset.id.clone(),
+                policy_version: asset.policy_version,
+                reward: asset.reward,
+            }),
             algorithm: ALGORITHM.into(),
             policy_version: 1,
             session_id: id,
             challenge_id: Uuid::new_v4(),
             seed: Hash32([3; 32]),
             chain_id: asset.chain_id,
-            token: asset.token,
+            token: state
+                .companion
+                .as_ref()
+                .map_or(asset.token, |other| other.asset.token),
             recipient: session.recipient,
             reward: asset.reward,
             difficulty: asset.difficulty,

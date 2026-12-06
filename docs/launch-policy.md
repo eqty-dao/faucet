@@ -1,5 +1,8 @@
 # Initial production policy
 
+Joint revision (local, pending preview approval): every proof earns both rewards, 0.00025 ETH and 0.25 test EQTY. The default CLI run targets both payout minima, 0.01 ETH plus 10 EQTY, with one CPU thread on Base Sepolia. This is 40 proofs at the current policy. Existing hourly/daily issuance, liability and gas budgets remain per asset; both must admit a challenge before work is issued. No budget increase is implied. Explicit `--until AMOUNT ASSET` selects a stop condition only; `--continuous` alone removes preset bounds.
+
+
 Status: the pilot is active. The operator approved a target of 1 to 2 EQTY per minute, a 10-EQTY payout threshold and initial global limits of 100 EQTY/hour, 1,000 EQTY/day and 0.02 ETH/day for gas. The calibration below targets the middle of the earnings range on the reference CPU. These values are explicit launch inputs, not service defaults. Backing, recovery and public acceptance checks are recorded in [pilot acceptance](acceptance.md). Any subsequent activation still requires those checks. Review limits using measured usage, gas costs and abuse signals before increasing them.
 
 The original EQTY pilot uses Base Sepolia (84532), test EQTY at `0x24159513a74ca294f5367764557438d318eb7ffe`, 18 decimals. The funded signer is `0x2af1ab2c3ab2bf75268fc4d26786c34774beb7f6`. The verified token runtime hash is `0x9a52a63c6c7d001af783dd6a3cad1d3f288a508db3b81ef6c38d85779386660c`.
