@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A headless CPU proof-of-work faucet for people and AI agents. Earn small test-EQTY credits on Base Sepolia with bounded CLI runs.">
+  <meta name="description" content="A headless CPU proof-of-work faucet for people and AI agents. Earn small test-EQTY or ETH credits on Base Sepolia with bounded CLI runs.">
   <meta name="color-scheme" content="light dark">
   <title>EQTY Faucet | Test EQTY and ETH for people and agents</title>
   <link rel="stylesheet" href="/assets/style.css">
@@ -37,7 +37,7 @@
       <label for="asset-selection">Asset</label> <select id="asset-selection"><option value="eqty">Test EQTY</option><option value="eth">Base Sepolia ETH</option></select>
       <p id="status-detail" class="quiet">No work is needed to check availability. Policy values below come directly from this service.</p>
       <p class="quiet desktop-detail">See the <a href="https://github.com/eqty-dao/faucet/blob/main/docs/launch-policy.md">operator policy</a> for shared budgets and CPU calibration.</p>
-      <noscript><p>JavaScript is disabled. Read <a href="/api/v1/status">service status</a> and <a href="/api/v1/assets">asset policy</a> directly; no CPU work runs in this page.</p></noscript>
+      <noscript><p>JavaScript is disabled. Read <a href="/api/v1/status">EQTY status</a>, <a href="/api/v1/assets">EQTY policy</a>, <a href="/api/v2/status">ETH status</a> and <a href="/api/v2/assets">ETH policy</a> directly; no CPU work runs in this page.</p></noscript>
       <dl class="metrics">
         <div class="desktop-detail"><dt>Reward per proof</dt><dd id="reward">Unavailable</dd></div>
         <div class="desktop-detail"><dt>PoW difficulty</dt><dd id="difficulty">Unavailable</dd></div>
@@ -49,7 +49,7 @@
     </section>
 
     <section class="shell split section" id="install" aria-labelledby="install-heading">
-      <div><p class="eyebrow">Native packages</p><h2 id="install-heading">Choose your platform. Start earning.</h2><p>Install the native CLI on your computer, choose how much test EQTY you want and start a run.</p><p class="desktop-detail"><a href="https://github.com/eqty-dao/faucet/releases">Versioned archives, checksums &amp; provenance</a></p><p class="quiet desktop-detail">macOS: Apple Silicon and Intel. Windows: x86-64. Linux archives: x86-64 and ARM64. Ubuntu PPA: amd64 only.</p></div>
+      <div><p class="eyebrow">Native packages</p><h2 id="install-heading">Choose your platform. Start earning.</h2><p>Install the native CLI on your computer, choose your asset and amount, and start a run.</p><p class="desktop-detail"><a href="https://github.com/eqty-dao/faucet/releases">Versioned archives, checksums &amp; provenance</a></p><p class="quiet desktop-detail">macOS: Apple Silicon and Intel. Windows: x86-64. Linux archives: x86-64 and ARM64. Ubuntu PPA: amd64 only.</p></div>
       <div class="mobile-platforms">
         <ul class="platform-list" aria-label="Supported operating systems">
           <!-- Apple and Linux silhouettes: Simple Icons, CC0. -->
